@@ -1,12 +1,14 @@
 """A full turn: student message -> assessment -> streamed tutor reply (LLMs faked)."""
 
 import uuid
+from datetime import timedelta
 
 import pytest
+from django.utils import timezone
 
-from tests.helpers import FakeAssessor, get, post, reply, send, started_session, verdict
+from tests.helpers import FakeAssessor, FakeLLM, get, post, reply, send, started_session, verdict
 from tutor import llm
-from tutor.models import Message, OutcomeAssessment, Session
+from tutor.models import Message, OutcomeAssessment, Session, Student
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -148,6 +150,52 @@ def test_student_cannot_send_before_the_opening(monkeypatch):
 def test_empty_or_too_long_message_rejected(monkeypatch, text):
     session_id = started_session(monkeypatch)
     assert send(session_id, text)[0].status_code == 422
+
+
+def test_turn_allowance_is_shared_and_expiry_allows_the_draft_to_be_sent(monkeypatch, settings):
+    settings.STUDENT_TURNS_PER_MINUTE = 2
+    first_session = started_session(monkeypatch)
+    student_id = Session.objects.get(id=first_session).student_id
+    tutor = reply("What makes you think that?")
+    assessor = FakeAssessor(verdict())
+    monkeypatch.setattr(llm, "stream_reply", tutor)
+    monkeypatch.setattr(llm, "assess", assessor)
+
+    # An invalid turn doesn't consume the second slot, which another session can use.
+    assert post(f"/api/sessions/{first_session}/tutor-turn")[0].status_code == 409
+    second = post("/api/sessions", {"student_id": str(student_id), "subtopic_id": "structures"})[0].json()["id"]
+    assert post(f"/api/sessions/{second}/tutor-turn")[0].status_code == 200
+
+    response, _ = send(first_session, "cells are small")
+    assert response.status_code == 429
+    assert 1 <= int(response["Retry-After"]) <= 60
+    assert not Message.objects.filter(session_id=first_session, role=Message.Role.STUDENT).exists()
+    assert not Session.objects.get(id=first_session).reply_started_at
+    assert len(tutor.calls) == 1 and not assessor.calls
+
+    third = post("/api/sessions", {"student_id": str(student_id), "subtopic_id": "specialised"})[0].json()["id"]
+    assert post(f"/api/sessions/{third}/tutor-turn")[0].status_code == 429
+    other_student_session = started_session(monkeypatch)
+    assert Message.objects.filter(session_id=other_student_session).count() == 1
+
+    Student.objects.filter(id=student_id).update(turn_window_ends_at=timezone.now() - timedelta(seconds=1))
+    monkeypatch.setattr(llm, "stream_reply", tutor)
+    response, events = send(first_session, "cells are small")
+    assert response.status_code == 200 and events[-1][0] == "done"
+
+
+def test_failed_replies_count_against_the_allowance(monkeypatch, settings):
+    settings.STUDENT_TURNS_PER_MINUTE = 2
+    session_id = started_session(monkeypatch)
+    tutor = FakeLLM(error=llm.LLMError("overloaded", retryable=True))
+    monkeypatch.setattr(llm, "stream_reply", tutor)
+    monkeypatch.setattr(llm, "assess", FakeAssessor(verdict()))
+    _, events = send(session_id, "cells are small")
+
+    assert events[-1][0] == "error"
+    assert events[-1][1]["message"] == "The tutor is busy right now. Give it a moment, then try again."
+    assert post(f"/api/sessions/{session_id}/tutor-turn")[0].status_code == 429
+    assert len(tutor.calls) == 1
 
 
 def test_health_reports_database():

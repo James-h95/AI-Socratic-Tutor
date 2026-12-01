@@ -16,6 +16,8 @@ class Student(models.Model):
     # Display only. Two students may share a name.
     display_name = models.CharField(max_length=40)
     created_at = models.DateTimeField(auto_now_add=True)
+    turn_window_ends_at = models.DateTimeField(null=True, blank=True)
+    turn_count = models.PositiveIntegerField(default=0)
 
     def __str__(self):
         return self.display_name

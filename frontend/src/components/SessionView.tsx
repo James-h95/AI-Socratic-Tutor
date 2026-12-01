@@ -21,6 +21,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
   const [busy, setBusy] = useState(false) // a turn is in progress
   const [streamingText, setStreamingText] = useState<string | null>(null) // tutor reply arriving now
   const [turnError, setTurnError] = useState<string | null>(null)
+  const [retryAt, setRetryAt] = useState<number | null>(null)
   const [justSecured, setJustSecured] = useState<string | null>(null) // outcome id to celebrate
   const [restoreDraft, setRestoreDraft] = useState<{ text: string; n: number } | null>(null)
   const started = useRef(false)
@@ -42,7 +43,9 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
       } else if (event === 'token') {
         setStreamingText((prev) => (prev ?? '') + (data as { text: string }).text)
       } else if (event === 'error') {
-        setTurnError((data as TurnError).message)
+        const error = data as TurnError
+        if (error.kind === 'refusal') setStreamingText(null)
+        setTurnError(error.message)
       } else if (event === 'done') {
         const status = (data as DoneEvent).session_status
         setSession((s) => (s ? { ...s, status } : s))
@@ -55,14 +58,22 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
       setBusy(true)
       setTurnError(null)
       setStreamingText('')
+      let rateLimited = false
       try {
         await consume(start())
       } catch (err) {
-        if (!(err instanceof HttpError && err.status === 409)) setTurnError('The tutor got interrupted. Please try again.')
+        if (err instanceof HttpError && err.status === 429) {
+          rateLimited = true
+          if (err.retryAfter > 0) setRetryAt(Date.now() + err.retryAfter * 1000)
+          setTurnError('Give the tutor a short break, then try again.')
+        } else if (!(err instanceof HttpError && err.status === 409)) {
+          setTurnError('The tutor got interrupted. Please try again.')
+        }
       }
+      const saved = await load().catch(() => null) // show what the server saved
       setStreamingText(null)
       setBusy(false)
-      return load().catch(() => null) // the server has saved everything; show its version
+      return { saved, rateLimited }
     },
     [consume, load],
   )
@@ -72,16 +83,18 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
   async function sendReply(text: string) {
     setRestoreDraft(null)
     const clientId = crypto.randomUUID()
+    const pendingId = -Date.now()
     const sentBefore = studentMessageCount(session)
     // Show the student's message straight away; the reload after the turn replaces it with the saved one.
     setSession((s) =>
-      s ? { ...s, messages: [...s.messages, { id: -Date.now(), role: 'student', content: text, status: 'complete', created_at: '' }] } : s,
+      s ? { ...s, messages: [...s.messages, { id: pendingId, role: 'student', content: text, status: 'complete', created_at: '' }] } : s,
     )
-    const saved = await runTurn(() => streamStudentMessage(sessionId, clientId, text))
+    const { saved, rateLimited } = await runTurn(() => streamStudentMessage(sessionId, clientId, text))
     // If the message never reached the server, give the text back so it isn't lost.
-    if (saved && studentMessageCount(saved) === sentBefore) {
+    if (rateLimited || (saved && studentMessageCount(saved) === sentBefore)) {
+      if (!saved) setSession((s) => s ? { ...s, messages: s.messages.filter((m) => m.id !== pendingId) } : s)
       setRestoreDraft((prev) => ({ text, n: (prev?.n ?? 0) + 1 }))
-      setTurnError("Your message didn't send. Check your connection and try again.")
+      if (!rateLimited) setTurnError("Your message didn't send. Check your connection and try again.")
     }
   }
 
@@ -94,6 +107,15 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
       setTurnError("Couldn't end the session. Please try again.")
     }
   }
+
+  useEffect(() => {
+    if (retryAt === null) return
+    const timer = setTimeout(() => {
+      setRetryAt(null)
+      setTurnError('You can try again now.')
+    }, Math.max(0, retryAt - Date.now()))
+    return () => clearTimeout(timer)
+  }, [retryAt])
 
   useEffect(() => {
     // Guard: React StrictMode runs effects twice in development.
@@ -146,7 +168,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
   const last = session.messages.at(-1)
   const active = session.status === 'active'
   // The tutor should be speaking but isn't: its last reply broke, or it never started after the student's message.
-  const interrupted = active && !busy && !waiting && (last?.role === 'tutor' ? last.status !== 'complete' : complete.at(-1)?.role === 'student')
+  const interrupted = active && !busy && !waiting && (!last || (last.role === 'tutor' ? last.status !== 'complete' : complete.at(-1)?.role === 'student'))
   const studentsTurn = active && !busy && !waiting && complete.at(-1)?.role === 'tutor'
   // Show complete messages, plus the latest one if it was cut off (older cut-off ones were retried).
   const visible = session.messages.filter((m) => m.status === 'complete' || m === last)
@@ -187,7 +209,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
           <div className="notice" role="status">
             <p>{turnError ?? 'The tutor got interrupted.'}</p>
             {interrupted && (
-              <button className="btn" onClick={runTutorTurn}>
+              <button className="btn" onClick={runTutorTurn} disabled={retryAt !== null}>
                 Retry
               </button>
             )}
@@ -211,7 +233,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
             </div>
           </div>
         ) : (
-          <Composer key={restoreDraft?.n ?? 0} disabled={!studentsTurn} onSend={sendReply} initialText={restoreDraft?.text} />
+          <Composer key={restoreDraft?.n ?? 0} disabled={!studentsTurn || retryAt !== null} onSend={sendReply} initialText={restoreDraft?.text} />
         )}
       </section>
     </main>

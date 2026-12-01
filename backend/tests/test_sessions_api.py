@@ -129,3 +129,15 @@ def test_error_before_any_text_saves_failed(monkeypatch):
     assert error[0] == "error" and error[1]["kind"] == "rate_limited"
     saved = get(f"/api/sessions/{session_id}")[0].json()["messages"]
     assert [(m["status"], m["content"]) for m in saved] == [("failed", "")]
+
+
+def test_final_refusal_discards_partial_text(monkeypatch):
+    monkeypatch.setattr(llm, "stream_reply", FakeLLM(
+        llm.TextDelta("Unfinished text"), llm.ReplyFinished("refusal", 10, 5),
+    ))
+    session_id = make_session()
+
+    _, body = post(f"/api/sessions/{session_id}/tutor-turn")
+
+    assert parse_sse(body)[-1][1]["kind"] == "refusal"
+    assert Message.objects.filter(session_id=session_id, status="failed", content="").exists()

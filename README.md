@@ -4,7 +4,7 @@ A web app where a Year 8 student works through a science topic (Cells) with an A
 
 **Live:** https://ai-socratic-tutor-production.up.railway.app
 
-> Status: work in progress. The full loop works: replies are assessed, the tutor's answer streams back, progress updates live, sessions can be resumed from a list (or by refreshing), and a session ends with a parent report card. Failure handling and evals are next.
+> Status: work in progress. Students can chat with the tutor, see their progress, resume a session, and get a parent report card. Tutor failures support retry. Evals are next.
 
 ## How it works
 
@@ -29,6 +29,8 @@ Browser (React)  ──POST──▶  Django (async, uvicorn)  ──▶  Anthro
 - **Parent summary: facts from data, words from the model.** Goals reached, the student's own words, time spent and mix-ups are computed in code; a cheap model only writes four short sentences around them, so the report can't invent anything. If that call fails, the facts still show.
 - **No login.** The browser generates an anonymous student ID; session IDs are random UUIDs. Known limit: a different browser or device counts as a new student.
 - **One tutor reply at a time per session.** A small lock on the session stops a refresh, a second tab or a double-click from starting two replies at once.
+- **12 tutor turns per minute per student by default.** Openings, replies, and retries count across sessions for the same browser identity. Change `STUDENT_TURNS_PER_MINUTE` to tune it. The app keeps the draft and waits for the server's `Retry-After` before allowing another send.
+- **Fallback and busy messages.** The tutor uses [Anthropic's default fallback routing](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback) for eligible refusals on the same stream. If Anthropic rate limits requests or is overloaded, the app tells the student to wait a moment and try again.
 - **Models are config.** `TUTOR_MODEL` / `ASSESSOR_MODEL` env vars; switching models needs no code change.
 
 ## Stack

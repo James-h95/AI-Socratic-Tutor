@@ -15,6 +15,7 @@ from typing import TypeVar
 
 import anthropic
 from django.conf import settings
+from httpx2 import TransportError
 from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
@@ -41,18 +42,24 @@ class LLMError(Exception):
 
     def __init__(self, kind: str, retryable: bool, detail: str = ""):
         super().__init__(f"{kind}: {detail}")
-        self.kind = kind  # "rate_limited" | "unavailable" | "failed"
+        self.kind = kind  # "rate_limited" | "overloaded" | "unavailable" | "failed"
         self.retryable = retryable
 
 
 def _translate(err: anthropic.APIError) -> LLMError:
     """Map SDK exceptions to LLMError. Most specific first."""
-    if isinstance(err, anthropic.RateLimitError):
-        logger.warning("LLM rate limited: %s", err)
-        return LLMError("rate_limited", retryable=True, detail=str(err))
     if isinstance(err, anthropic.APIStatusError):
+        # A provider error inside an open stream still has HTTP status 200.
+        body = err.body.get("error") if isinstance(err.body, dict) else None
+        error_type = body.get("type") if isinstance(body, dict) else None
+        if err.status_code == 529 or error_type == "overloaded_error":
+            logger.warning("LLM overloaded: %s", err)
+            return LLMError("overloaded", retryable=True, detail=str(err))
+        if err.status_code == 429 or error_type == "rate_limit_error":
+            logger.warning("LLM rate limited: %s", err)
+            return LLMError("rate_limited", retryable=True, detail=str(err))
         logger.error("LLM API error %s: %s", err.status_code, err)
-        retryable = err.status_code >= 500
+        retryable = err.status_code >= 500 or error_type == "api_error"
         return LLMError("unavailable" if retryable else "failed", retryable=retryable, detail=str(err))
     if isinstance(err, anthropic.APIConnectionError):  # includes timeouts
         logger.error("LLM connection error: %s", err)
@@ -85,8 +92,12 @@ async def stream_reply(system: str, messages: list[dict]) -> AsyncIterator[TextD
     Raises LLMError if the call fails (before or during streaming).
     """
     try:
-        async with get_client().messages.stream(
+        async with get_client().beta.messages.stream(
             model=settings.TUTOR_MODEL,
+            # Let Anthropic choose its recommended fallback for eligible refusals.
+            # The provider continues the same stream if the handoff is mid-reply.
+            fallbacks="default",
+            betas=["server-side-fallback-2026-07-01"],
             # Deliberately low: tutor replies to a 13-year-old should be short.
             # This caps runaway cost per call; reply length is set by the prompt.
             max_tokens=settings.TUTOR_MAX_TOKENS,
@@ -101,6 +112,13 @@ async def stream_reply(system: str, messages: list[dict]) -> AsyncIterator[TextD
             final = await stream.get_final_message()
     except anthropic.APIError as err:
         raise _translate(err) from err
+    except TransportError as err:
+        # After HTTP headers arrive, SDK stream reads can raise transport errors directly.
+        logger.warning("Tutor stream connection lost: %s", err)
+        raise LLMError("unavailable", retryable=True, detail=str(err)) from err
+
+    if final.stop_reason is None:
+        raise LLMError("unavailable", retryable=True, detail="Tutor stream ended without a stop reason")
 
     yield ReplyFinished(
         stop_reason=final.stop_reason,

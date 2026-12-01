@@ -22,7 +22,8 @@ SSE_HEADERS = {
 
 # What a student sees for each LLMError kind. Calm, no jargon.
 ERROR_MESSAGES = {
-    "rate_limited": "Lots of students are asking questions right now. Wait a few seconds and try again.",
+    "rate_limited": "The tutor is busy right now. Give it a moment, then try again.",
+    "overloaded": "The tutor is busy right now. Give it a moment, then try again.",
     "unavailable": "The tutor got interrupted. Please try again.",
     "failed": "Something went wrong on our side. Please try again.",
     "refusal": "The tutor can't answer that one. Try asking in a different way.",

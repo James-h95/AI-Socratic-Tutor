@@ -127,6 +127,7 @@ TUTOR_MODEL = os.environ.get("TUTOR_MODEL", "claude-sonnet-5-5")
 ASSESSOR_MODEL = os.environ.get("ASSESSOR_MODEL", "claude-haiku-5-5")
 TUTOR_EFFORT = os.environ.get("TUTOR_EFFORT", "low")  # low | medium | high
 TUTOR_MAX_TOKENS = int(os.environ.get("TUTOR_MAX_TOKENS", "2048"))
+STUDENT_TURNS_PER_MINUTE = int(os.environ.get("STUDENT_TURNS_PER_MINUTE", "12"))
 LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "60"))
 ASSESSOR_TIMEOUT_SECONDS = float(os.environ.get("ASSESSOR_TIMEOUT_SECONDS", "15"))
 SUMMARY_TIMEOUT_SECONDS = float(os.environ.get("SUMMARY_TIMEOUT_SECONDS", "30"))

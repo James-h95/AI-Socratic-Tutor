@@ -8,9 +8,11 @@ export type SSEEvent = {
 
 export class HttpError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  retryAfter: number
+  constructor(status: number, message: string, retryAfter = 0) {
     super(message)
     this.status = status
+    this.retryAfter = retryAfter
   }
 }
 
@@ -26,7 +28,8 @@ export async function* postSSE(url: string, body: unknown, signal?: AbortSignal)
     signal,
   })
   if (!res.ok || !res.body) {
-    throw new HttpError(res.status, await res.text())
+    const retryAfter = Number(res.headers.get('Retry-After')) || 0
+    throw new HttpError(res.status, await res.text(), retryAfter)
   }
   yield* readSSE(res.body)
 }

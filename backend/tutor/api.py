@@ -5,11 +5,14 @@ import logging
 import uuid
 from dataclasses import asdict
 from datetime import datetime, timedelta
+from math import ceil
 from typing import Annotated
 
 from django.conf import settings
 from django.db import IntegrityError, connection
-from django.db.models import Q
+from django.db.models import Case, F, Q, Value, When
+from django.db.models.functions import Now
+from django.http import JsonResponse
 from django.utils import timezone
 from ninja import NinjaAPI, Schema, Status
 from ninja.errors import HttpError
@@ -296,6 +299,29 @@ def _is_tutors_turn(history: list[Message]) -> bool:
     return not complete or complete[-1].role == Message.Role.STUDENT
 
 
+async def _limit_student_turn(student_id: uuid.UUID) -> JsonResponse | None:
+    """Reserve one turn across all the student's sessions, or return HTTP 429."""
+    student = Student.objects.filter(id=student_id)
+    expired = Q(turn_window_ends_at__isnull=True) | Q(turn_window_ends_at__lte=Now())
+    # One conditional UPDATE keeps simultaneous turns in different sessions from
+    # consuming the same slot. The first turn after expiry starts a new window.
+    allowed = await student.filter(expired | Q(turn_count__lt=settings.STUDENT_TURNS_PER_MINUTE)).aupdate(
+        turn_count=Case(When(expired, then=Value(1)), default=F("turn_count") + 1),
+        turn_window_ends_at=Case(
+            When(expired, then=Now() + timedelta(minutes=1)), default=F("turn_window_ends_at")
+        ),
+    )
+    if allowed:
+        return None
+    ends_at = await student.values_list("turn_window_ends_at", flat=True).aget()
+    retry_after = max(1, ceil((ends_at - timezone.now()).total_seconds()))
+    return JsonResponse(
+        {"detail": "Give the tutor a short break, then try again."},
+        status=429,
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
 @api.post("/sessions/{session_id}/messages")
 async def send_message(request, session_id: uuid.UUID, payload: StudentMessageIn):
     """
@@ -304,17 +330,22 @@ async def send_message(request, session_id: uuid.UUID, payload: StudentMessageIn
     SSE events: `assessment` (unless the assessor failed), `token`*, then `done` or `error`.
     Sending the same client_id again after a failed reply just retries the reply.
     409 if the session has ended, it isn't the student's turn, or a reply is already in progress.
+    429 if the student has used their turn allowance.
     """
     session, subtopic, history, assessments = await _locked_turn(session_id)
     try:
         existing = next((m for m in history if m.client_id == payload.client_id), None)
+        tutors_turn = _is_tutors_turn(history)
+        if existing and not tutors_turn:
+            raise HttpError(409, "That message was already sent")
+        if not existing and tutors_turn:
+            raise HttpError(409, "Wait for the tutor's reply first")
+        if (limited := await _limit_student_turn(session.student_id)) is not None:
+            await _release_reply_lock(session_id)
+            return limited
         if existing:
-            if not _is_tutors_turn(history):
-                raise HttpError(409, "That message was already sent")
             events = _reply_events(session, subtopic, history, assessments)  # the earlier reply failed: retry it
         else:
-            if _is_tutors_turn(history):
-                raise HttpError(409, "Wait for the tutor's reply first")
             try:
                 message = await Message.objects.acreate(
                     session=session, role=Message.Role.STUDENT, content=payload.content, client_id=payload.client_id
@@ -335,11 +366,18 @@ async def tutor_turn(request, session_id: uuid.UUID):
     Stream the tutor's next message without a new student message:
     the opening question, or a retry after a failed reply.
     SSE events: `token`* then `done` {message_id, session_status}, or `error`.
+    429 if the student has used their turn allowance.
     """
     session, subtopic, history, assessments = await _locked_turn(session_id)
-    if not _is_tutors_turn(history):
+    try:
+        if not _is_tutors_turn(history):
+            raise HttpError(409, "Waiting for the student's reply")
+        if (limited := await _limit_student_turn(session.student_id)) is not None:
+            await _release_reply_lock(session_id)
+            return limited
+    except BaseException:
         await _release_reply_lock(session_id)
-        raise HttpError(409, "Waiting for the student's reply")
+        raise
 
     # If the student's last message was never assessed (e.g. the page was reloaded
     # while the assessor was running), assess it now, before the reply.
@@ -477,7 +515,8 @@ async def _tutor_events(session: Session, system: str, messages: list[dict], com
                 yield format_event("token", {"text": item.text})
             elif isinstance(item, llm.ReplyFinished):
                 if item.stop_reason == "refusal":
-                    saved = await _save_tutor_message(session, "".join(parts), _broken_status(parts))
+                    # No model completed this reply. Drop text from the refused generation.
+                    saved = await _save_tutor_message(session, "", Message.Status.FAILED)
                     yield format_event("error", {
                         "kind": "refusal", "message": ERROR_MESSAGES["refusal"], "retryable": False, "message_id": saved.id,
                     })
