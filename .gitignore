@@ -20,3 +20,8 @@ frontend/dist/
 .vscode/
 .idea/
 .claude/settings.local.json
+
+# Local working notes (kept on disk, not published; README.md is the public doc)
+CLAUDE.md
+docs/
+.claude/

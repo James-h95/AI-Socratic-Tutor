@@ -1,26 +1,48 @@
 # Socratic Tutor
 
-A web app where a Year 8 student works through a science topic (Cells) with a Socratic AI tutor that guides with questions and never hands over the answer. Built for the Valearnis engineering take-home ([brief](docs/BRIEF.md)).
+A web app where a Year 8 student works through a science topic (Cells) with an AI tutor that guides with questions and never hands over the answer.
 
-> Status: **M1 streaming spike**. A test page streams one tutor reply over SSE.
+**Live:** https://ai-socratic-tutor-production.up.railway.app
+
+> Status: work in progress. Streaming is deployed and working; sessions, assessment and the progress panel are being built next.
+
+## How it works
+
+```
+Browser (React)  ──POST──▶  Django (async, uvicorn)  ──▶  Anthropic API
+      ▲                          │                         (tutor model)
+      └──── reply streams back ──┘
+            as Server-Sent Events
+```
+
+- One service on Railway: Django serves both the API and the built React app, so there is one origin, no CORS, and one less proxy that could buffer the stream.
+- The tutor's reply streams to the browser word by word over Server-Sent Events, read from a `fetch` POST (`EventSource` only supports GET).
+- `backend/tutor/llm.py` is the only code that talks to the model. It turns SDK errors into one app-level error with a "retryable" flag, and tests replace it with a fake, so the test suite never calls the real API.
+
+## Key design decisions
+
+- **Two model calls per turn.** The tutor model streams plain text. A cheaper assessor model then returns structured JSON (outcome, understanding level, evidence) validated against a schema. The current Sonnet model also rejects forced tool calls, so asking the tutor to end every reply with a tool call wouldn't be guaranteed. `scripts/check_forced_tool_choice.py` checks this.
+- **The server picks the outcome** being worked on: the first one in the subtopic that isn't secure yet. Predictable and testable.
+- **"Secure" needs evidence.** The assessor must quote the student, and the server checks that the quote really appears in the student's messages, isn't just "yes/ok", and isn't an echo of the tutor. Otherwise it's downgraded to "partly". Once secure, an outcome stays secure for ending the session, but every assessment is kept so the parent summary can mention slips.
+- **"Never give the answer"** is enforced by the prompt, then checked afterwards by the assessor and by evals. Checking before sending would mean buffering the whole reply and losing streaming.
+- **No login.** The browser generates an anonymous student ID; session IDs are random UUIDs.
+- **Models are config.** `TUTOR_MODEL` / `ASSESSOR_MODEL` env vars; switching models needs no code change.
 
 ## Stack
 
 - **Backend:** Django 5 + Django Ninja on ASGI (uvicorn), Python 3.12
 - **Frontend:** React + TypeScript + Vite
-- **LLM:** Anthropic Python SDK: tutor `claude-sonnet-5-5`, assessor `claude-haiku-5-5` (set by env vars)
-- **DB:** SQLite locally for now; Postgres from M2
-
-Design decisions and trade-offs: [docs/DECISIONS.md](docs/DECISIONS.md).
+- **LLM:** Anthropic Python SDK (tutor `claude-sonnet-5-5`, assessor `claude-haiku-5-5`)
+- **Database:** SQLite locally; Postgres in production
+- **Hosting:** Railway, built from the root `Dockerfile`
 
 ## Layout
 
 ```
-backend/    Django project (config/) + tutor app + tests/
-frontend/   Vite React TS app
+backend/    Django project (config/), tutor app, tests/
+frontend/   React + TypeScript app
 data/       Topic data (year8-science-cells.json, used as given)
-docs/       Brief, decisions log, AI usage log
-scripts/    One-off checks (e.g. check_forced_tool_choice.py)
+scripts/    One-off checks
 ```
 
 ## Run locally
@@ -45,7 +67,7 @@ Frontend (port 5173, proxies `/api` to the backend):
 cd frontend && npm install && npm run dev
 ```
 
-To run it like production (Django serves the built React app on :8000):
+To run it like production (Django serves the built app on :8000), build the frontend first:
 
 ```bash
 cd frontend && npm run build
@@ -56,7 +78,3 @@ cd frontend && npm run build
 ```bash
 cd backend && .venv/bin/pytest
 ```
-
-## Still to write
-
-Architecture, deployment URL, evals, demo video, and Part 2 notes. These are added in M9.
