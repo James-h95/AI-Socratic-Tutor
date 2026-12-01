@@ -4,30 +4,13 @@ import uuid
 
 import pytest
 
-from tests.helpers import FakeAssessor, get, parse_sse, post, reply, verdict
+from tests.helpers import FakeAssessor, get, post, reply, send, started_session, verdict
 from tutor import llm
 from tutor.models import Message, OutcomeAssessment, Session
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
 GOOD_LO1 = "all living things are made of cells so cells are what life is built from"
-
-
-def started_session(monkeypatch, subtopic="basic-unit"):
-    """A session whose opening question has already been asked."""
-    student_id = str(uuid.uuid4())
-    post("/api/students", {"id": student_id, "display_name": "Sam"})
-    session_id = post("/api/sessions", {"student_id": student_id, "subtopic_id": subtopic})[0].json()["id"]
-    monkeypatch.setattr(llm, "stream_reply", reply("Hi Sam! What do you think a cell is?"))
-    post(f"/api/sessions/{session_id}/tutor-turn")
-    return session_id
-
-
-def send(session_id, text, client_id=None):
-    response, body = post(
-        f"/api/sessions/{session_id}/messages", {"client_id": client_id or str(uuid.uuid4()), "content": text}
-    )
-    return response, parse_sse(body) if response.status_code == 200 else body
 
 
 def test_reply_is_assessed_then_streamed(monkeypatch):

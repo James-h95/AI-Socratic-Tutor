@@ -112,37 +112,46 @@ async def stream_reply(system: str, messages: list[dict]) -> AsyncIterator[TextD
 Parsed = TypeVar("Parsed", bound=BaseModel)
 
 
-async def assess(system: str, prompt: str, schema: type[Parsed]) -> Parsed:
+async def _structured(system: str, prompt: str, schema: type[Parsed], timeout: float, label: str) -> Parsed:
     """
-    One assessor call returning JSON that matches `schema` (structured outputs:
-    the API constrains the reply to the schema, and the SDK validates it).
+    One call returning JSON that matches `schema` (structured outputs: the API
+    constrains the reply to the schema, and the SDK validates it).
 
     Raises LLMError on failure, refusal or timeout. The whole call, including
-    the SDK's own retry, is capped at ASSESSOR_TIMEOUT_SECONDS so a slow
-    assessment can't hold up the tutor's reply for long.
+    the SDK's own retry, is capped at `timeout` seconds.
     """
     try:
         response = await asyncio.wait_for(
             get_client().with_options(max_retries=1).messages.parse(
                 model=settings.ASSESSOR_MODEL,
                 max_tokens=2048,
-                output_config={"effort": "low"},  # a quick judgement, not deep reasoning
+                output_config={"effort": "low"},  # quick, well-defined jobs; no deep reasoning needed
                 system=system,
                 messages=[{"role": "user", "content": prompt}],
                 output_format=schema,
             ),
-            timeout=settings.ASSESSOR_TIMEOUT_SECONDS,
+            timeout=timeout,
         )
     except TimeoutError as err:
-        logger.error("Assessor timed out after %ss", settings.ASSESSOR_TIMEOUT_SECONDS)
-        raise LLMError("unavailable", retryable=True, detail="assessor timeout") from err
+        logger.error("%s timed out after %ss", label, timeout)
+        raise LLMError("unavailable", retryable=True, detail=f"{label} timeout") from err
     except anthropic.APIError as err:
         raise _translate(err) from err
     except ValueError as err:  # output didn't validate against the schema (pydantic.ValidationError)
-        logger.error("Assessor output failed validation: %s", err)
+        logger.error("%s output failed validation: %s", label, err)
         raise LLMError("failed", retryable=False, detail=str(err)) from err
 
     if response.stop_reason != "end_turn" or response.parsed_output is None:
-        logger.error("Assessor gave no usable output (stop_reason=%s)", response.stop_reason)
+        logger.error("%s gave no usable output (stop_reason=%s)", label, response.stop_reason)
         raise LLMError("failed", retryable=False, detail=f"stop_reason={response.stop_reason}")
     return response.parsed_output
+
+
+async def assess(system: str, prompt: str, schema: type[Parsed]) -> Parsed:
+    """The per-turn assessor call. Kept short so it can't hold up the tutor's reply for long."""
+    return await _structured(system, prompt, schema, settings.ASSESSOR_TIMEOUT_SECONDS, "Assessor")
+
+
+async def write_summary(system: str, prompt: str, schema: type[Parsed]) -> Parsed:
+    """The parent summary's wording. Runs once per session, so it can take a little longer."""
+    return await _structured(system, prompt, schema, settings.SUMMARY_TIMEOUT_SECONDS, "Summary")

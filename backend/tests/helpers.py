@@ -1,6 +1,7 @@
 """Shared test helpers: async HTTP calls, SSE parsing and a fake LLM."""
 
 import json
+import uuid
 
 from asgiref.sync import async_to_sync
 from django.test import AsyncClient
@@ -80,3 +81,23 @@ class FakeAssessor:
 
 def verdict(level="partly", evidence="", attempt="none", misconceptions=()):
     return {"level": level, "evidence": evidence, "attempt": attempt, "misconceptions_shown": list(misconceptions)}
+
+
+def started_session(monkeypatch, subtopic="basic-unit"):
+    """A session whose opening question has already been asked (tutor LLM faked)."""
+    from tutor import llm as _llm
+
+    student_id = str(uuid.uuid4())
+    post("/api/students", {"id": student_id, "display_name": "Sam"})
+    session_id = post("/api/sessions", {"student_id": student_id, "subtopic_id": subtopic})[0].json()["id"]
+    monkeypatch.setattr(_llm, "stream_reply", reply("Hi Sam! What do you think a cell is?"))
+    post(f"/api/sessions/{session_id}/tutor-turn")
+    return session_id
+
+
+def send(session_id, text, client_id=None):
+    """Send a student reply. Returns (response, parsed SSE events) or (response, body) on an error status."""
+    response, body = post(
+        f"/api/sessions/{session_id}/messages", {"client_id": client_id or str(uuid.uuid4()), "content": text}
+    )
+    return response, parse_sse(body) if response.status_code == 200 else body

@@ -4,7 +4,7 @@ A web app where a Year 8 student works through a science topic (Cells) with an A
 
 **Live:** https://ai-socratic-tutor-production.up.railway.app
 
-> Status: work in progress. The core loop works: the student replies, each reply is assessed, the tutor's answer streams back, and the progress panel updates live. Ending a session early and the parent summary are next.
+> Status: work in progress. The full loop works: replies are assessed, the tutor's answer streams back, progress updates live, and a session ends (all goals secured, or the student stops) with a parent report card. Resuming from a session list is next.
 
 ## How it works
 
@@ -26,6 +26,7 @@ Browser (React)  ──POST──▶  Django (async, uvicorn)  ──▶  Anthro
 - **"Secure" needs evidence.** The assessor must quote the student, and the server checks that the quote really appears in the student's messages, isn't just "yes/ok", and isn't an echo of the tutor. Otherwise it's downgraded to "partly". Once secure, an outcome stays secure for ending the session, but every assessment is kept so the parent summary can mention slips.
 - **"Never give the answer"** is enforced by the prompt and checked by evals. Checking each reply before sending it would mean buffering the whole reply and losing streaming.
 - **Stuck students:** after 3 wrong or "I don't know" answers in a row on the same outcome, the tutor is told to give a bigger, more concrete hint (still not the answer).
+- **Parent summary: facts from data, words from the model.** Goals reached, the student's own words, time spent and mix-ups are computed in code; a cheap model only writes four short sentences around them, so the report can't invent anything. If that call fails, the facts still show.
 - **No login.** The browser generates an anonymous student ID; session IDs are random UUIDs.
 - **Models are config.** `TUTOR_MODEL` / `ASSESSOR_MODEL` env vars; switching models needs no code change.
 

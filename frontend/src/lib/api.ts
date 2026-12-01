@@ -69,3 +69,21 @@ export const streamTutorTurn = (sessionId: string, signal?: AbortSignal) =>
 /** Send the student's reply: `assessment`, then `token` events, then `done` or `error`. */
 export const streamStudentMessage = (sessionId: string, clientId: string, content: string, signal?: AbortSignal) =>
   postSSE(`/api/sessions/${sessionId}/messages`, { client_id: clientId, content }, signal)
+
+export const endSession = (sessionId: string) => postJSON<{ status: SessionData['status'] }>(`/api/sessions/${sessionId}/end`, {})
+
+export type ParentSummary = {
+  student_name: string
+  subtopic_title: string
+  status: 'completed' | 'stopped'
+  date: string
+  minutes: number
+  student_replies: number
+  outcomes: OutcomeStatus[]
+  misconceptions: string[]
+  needed_bigger_hint: boolean
+  // null if the friendly wording couldn't be written; the facts still show
+  text: { headline: string; went_well: string; to_practise: string; ask_them: string } | null
+}
+
+export const getSummary = (sessionId: string) => call<ParentSummary>(`/api/sessions/${sessionId}/summary`)

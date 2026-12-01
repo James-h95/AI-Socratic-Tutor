@@ -10,6 +10,12 @@
   --accent: #f0a848;
   --text: #e8f4fd;
   --text-muted: #c3d3ee; /* 10:1 on --panel, 8.3:1 on --bg */
+  /* Light report card for parents */
+  --paper: #ffffff;
+  --ink: #182448; /* = --panel; 15:1 on --paper */
+  --ink-muted: #45507a; /* 7.8:1 on --paper */
+  --ink-good: #1d6b3a; /* 6.5:1 on --paper, for the ✓ */
+  --rule: #d9e1f2;
   --radius: 14px;
   --font-body: 'Open Sans', system-ui, sans-serif;
   --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
@@ -125,4 +131,33 @@ input {
   /* On wide screens the panel is always open and stays in view while the chat scrolls. */
   .progress details > summary { pointer-events: none; }
   .progress { position: sticky; top: 1rem; }
+}
+
+/* --- M4: end session, parent report card ------------------------------------ */
+.chat-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.btn.secondary { background: transparent; border: 2px solid var(--primary-2); }
+.done .actions, .report-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+
+.report-page { max-width: 720px; margin: 0 auto; padding: 2rem 1rem; }
+.report {
+  background: var(--paper); color: var(--ink); border-radius: var(--radius);
+  padding: 2rem; margin-bottom: 1rem; line-height: 1.55;
+}
+.report h1 { font-size: 1.5rem; margin: 0.25rem 0; }
+.report h2 { font-size: 1rem; margin: 1.5rem 0 0.4rem; border-left: 4px solid var(--bar); padding-left: 0.6rem; }
+.report p { margin: 0 0 0.5rem; }
+.report-kicker, .report-meta { color: var(--ink-muted); font-size: 0.9rem; margin: 0; }
+.report-headline { font-size: 1.15rem; font-weight: 600; margin-top: 1.25rem !important; padding-bottom: 1rem; border-bottom: 1px solid var(--rule); }
+.report-goals { list-style: none; padding: 0; margin: 0; }
+.report-goals li { display: flex; gap: 0.6rem; margin-bottom: 0.6rem; }
+.goal-mark { font-weight: 700; width: 1.2rem; flex-shrink: 0; }
+.goal-secure .goal-mark { color: var(--ink-good); }
+.report-quote { display: block; color: var(--ink-muted); font-size: 0.9rem; }
+.report-ask { font-style: italic; }
+.report-actions .btn.secondary { color: var(--text); }
+
+@media print {
+  :root { background: #fff; }
+  .report-actions { display: none; }
+  .report { padding: 0; }
 }

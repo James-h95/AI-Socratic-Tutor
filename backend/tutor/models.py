@@ -32,7 +32,9 @@ class Session(models.Model):
     # Refers to a subtopic in the topic JSON file (see topics.py), not a table.
     subtopic_id = models.CharField(max_length=64)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
-    parent_summary = models.TextField(blank=True)
+    # The AI-written part of the parent summary, saved once it's generated
+    # (facts are recomputed from the data on every view). None until then.
+    parent_summary = models.JSONField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

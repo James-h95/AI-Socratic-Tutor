@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  endSession,
   getSession,
   streamStudentMessage,
   streamTutorTurn,
@@ -84,6 +85,16 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
     }
   }
 
+  async function endNow() {
+    if (!window.confirm("Finish this topic for now? You'll get a summary to show your parent.")) return
+    try {
+      await endSession(sessionId)
+      navigate(`/session/${sessionId}/summary`)
+    } catch {
+      setTurnError("Couldn't end the session. Please try again.")
+    }
+  }
+
   useEffect(() => {
     // Guard: React StrictMode runs effects twice in development.
     if (started.current) return
@@ -135,7 +146,14 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
       <ProgressPanel outcomes={session.outcomes} focusId={session.focus_outcome_id} justSecured={justSecured} />
 
       <section className="chat">
-        <h1 className="section-title">{session.subtopic_title}</h1>
+        <div className="chat-header">
+          <h1 className="section-title">{session.subtopic_title}</h1>
+          {active && (
+            <button className="btn secondary" onClick={endNow} disabled={busy}>
+              End session
+            </button>
+          )}
+        </div>
         <div className="messages" aria-live="polite">
           {visible.map((m) => (
             <Bubble key={m.id} message={m} />
@@ -159,12 +177,21 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
           </div>
         )}
 
-        {session.status === 'completed' ? (
+        {!active ? (
           <div className="card done">
-            <h2>You've got every goal in this topic. Great work, {session.student_name}!</h2>
-            <button className="btn" onClick={() => navigate('/')}>
-              Choose another topic
-            </button>
+            <h2>
+              {session.status === 'completed'
+                ? `You've got every goal in this topic. Great work, ${session.student_name}!`
+                : 'This session has ended.'}
+            </h2>
+            <div className="actions">
+              <button className="btn" onClick={() => navigate(`/session/${sessionId}/summary`)}>
+                See parent summary
+              </button>
+              <button className="btn secondary" onClick={() => navigate('/')}>
+                Choose another topic
+              </button>
+            </div>
           </div>
         ) : (
           <Composer key={restoreDraft?.n ?? 0} disabled={!studentsTurn} onSend={sendReply} initialText={restoreDraft?.text} />

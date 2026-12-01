@@ -20,6 +20,7 @@ from .models import Message, OutcomeAssessment, Session, Student
 from .progress import MISSES_BEFORE_BIGGER_HINT, OutcomeStatus, misses_in_a_row, outcome_statuses, secure_ids
 from .prompts import TurnGuidance, llm_messages, tutor_system_prompt
 from .sse import ERROR_MESSAGES, format_event, sse_response
+from .summary import ensure_summary_text, session_facts
 from .topics import Subtopic
 
 logger = logging.getLogger(__name__)
@@ -238,6 +239,60 @@ async def tutor_turn(request, session_id: uuid.UUID):
     if not _is_tutors_turn(history):
         raise HttpError(409, "Waiting for the student's reply")
     return sse_response(_reply_events(session, subtopic, history, assessments))
+
+
+class EndOut(Schema):
+    status: str
+
+
+@api.post("/sessions/{session_id}/end", response=EndOut)
+async def end_session(request, session_id: uuid.UUID):
+    """The student chose to stop. Safe to call twice; a completed session stays completed."""
+    session, *_ = await _load_session(session_id)
+    if session.status == Session.Status.ACTIVE:
+        await Session.objects.filter(id=session.id).aupdate(status=Session.Status.STOPPED, updated_at=timezone.now())
+        return {"status": Session.Status.STOPPED}
+    return {"status": session.status}
+
+
+class OutcomeFactOut(Schema):
+    id: str
+    text: str
+    level: str
+    evidence: str
+
+
+class SummaryTextOut(Schema):
+    headline: str
+    went_well: str
+    to_practise: str
+    ask_them: str
+
+
+class SummaryOut(Schema):
+    student_name: str
+    subtopic_title: str
+    status: str
+    date: str
+    minutes: int
+    student_replies: int
+    outcomes: list[OutcomeFactOut]
+    misconceptions: list[str]
+    needed_bigger_hint: bool
+    text: SummaryTextOut | None  # None if the wording couldn't be written; the facts still show
+
+
+@api.get("/sessions/{session_id}/summary", response=SummaryOut)
+async def get_summary(request, session_id: uuid.UUID):
+    """
+    The parent summary. Facts are computed fresh from the data; the friendly
+    wording is written by the model the first time and then reused (D15).
+    """
+    session, subtopic, history, assessments = await _load_session(session_id)
+    if session.status == Session.Status.ACTIVE:
+        raise HttpError(409, "The session hasn't ended yet")
+    facts = session_facts(session, subtopic, history, assessments)
+    return {**asdict(facts), "text": await ensure_summary_text(session, facts)}
 
 
 async def _assess_then_reply(session, subtopic: Subtopic, history, assessments, student_message: Message):
