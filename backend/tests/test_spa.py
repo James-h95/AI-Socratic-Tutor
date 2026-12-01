@@ -8,7 +8,7 @@ def test_non_api_urls_serve_react_index(settings, tmp_path):
     for url in ["/", "/session/123"]:
         response = Client().get(url)
         assert response.status_code == 200
-        assert b"<div id=root>" in b"".join(response.streaming_content)
+        assert b"<div id=root>" in response.content
 
 
 def test_missing_build_gives_helpful_404(settings, tmp_path):

@@ -1,7 +1,7 @@
 """Serves the single-page React app for any non-API URL."""
 
 from django.conf import settings
-from django.http import FileResponse, HttpResponse
+from django.http import HttpResponse
 
 
 def spa_index(request):
@@ -12,4 +12,6 @@ def spa_index(request):
             status=404,
             content_type="text/plain",
         )
-    return FileResponse(index.open("rb"), content_type="text/html")
+    # A plain response, not FileResponse: under ASGI a file stream is a sync
+    # iterator Django has to adapt (with a warning), and index.html is tiny.
+    return HttpResponse(index.read_bytes(), content_type="text/html")
