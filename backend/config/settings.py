@@ -33,10 +33,22 @@ def env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
 
 
-ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+def bare_host(value: str) -> str:
+    """Forgive common copy-paste slips: 'https://x.app/' -> 'x.app'."""
+    value = value.strip().removeprefix("https://").removeprefix("http://")
+    return value.split("/", 1)[0]
+
+
+ALLOWED_HOSTS = [bare_host(h) for h in env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")]
 # Needed for POSTs to Django's own forms (e.g. /admin login) over HTTPS.
 # Example: https://your-app.up.railway.app
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+
+# Railway sets RAILWAY_PUBLIC_DOMAIN automatically; trust it without manual config.
+RAILWAY_PUBLIC_DOMAIN = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip()
+if RAILWAY_PUBLIC_DOMAIN:
+    ALLOWED_HOSTS.append(bare_host(RAILWAY_PUBLIC_DOMAIN))
+    CSRF_TRUSTED_ORIGINS.append(f"https://{bare_host(RAILWAY_PUBLIC_DOMAIN)}")
 
 # The host's proxy terminates HTTPS and forwards plain HTTP to us; trust its
 # X-Forwarded-Proto header so Django knows the original request was HTTPS.
@@ -122,5 +134,9 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "loggers": {"tutor": {"handlers": ["console"], "level": "INFO"}},
+    "loggers": {
+        "tutor": {"handlers": ["console"], "level": "INFO"},
+        # e.g. "Invalid HTTP_HOST header" when ALLOWED_HOSTS is misconfigured.
+        "django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+    },
 }
