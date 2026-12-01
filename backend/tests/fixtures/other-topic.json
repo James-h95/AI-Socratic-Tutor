@@ -1,0 +1,16 @@
+{
+  "year": 9,
+  "subject": "Science",
+  "topic": "Forces",
+  "subtopics": [
+    {
+      "id": "push-pull",
+      "title": "Pushes and pulls",
+      "outcomes": [
+        { "id": "F1", "text": "Explain what a force is" },
+        { "id": "F2", "text": "Describe how balanced forces affect motion" }
+      ],
+      "misconceptions": ["A moving object always needs a force to keep moving"]
+    }
+  ]
+}

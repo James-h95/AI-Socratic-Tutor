@@ -1,0 +1,58 @@
+// Typed wrappers around the backend API.
+import { HttpError, postSSE } from './sse'
+
+export type Outcome = { id: string; text: string }
+export type Subtopic = { id: string; title: string; outcomes: Outcome[] }
+export type Topic = { year: number; subject: string; topic: string; subtopics: Subtopic[] }
+
+export type Level = 'not_yet' | 'partly' | 'secure'
+export type OutcomeStatus = { id: string; text: string; level: Level; evidence: string }
+
+export type ChatMessage = {
+  id: number
+  role: 'tutor' | 'student'
+  content: string
+  status: 'complete' | 'partial' | 'failed'
+  created_at: string
+}
+
+export type SessionData = {
+  id: string
+  status: 'active' | 'completed' | 'stopped'
+  student_name: string
+  subtopic_id: string
+  subtopic_title: string
+  focus_outcome_id: string | null
+  outcomes: OutcomeStatus[]
+  messages: ChatMessage[]
+}
+
+export type TurnError = { kind: string; message: string; retryable: boolean }
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init)
+  if (!res.ok) throw new HttpError(res.status, await res.text())
+  return (await res.json()) as T
+}
+
+function postJSON<T>(url: string, body: unknown): Promise<T> {
+  return call<T>(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export const getTopic = () => call<Topic>('/api/topic')
+
+export const upsertStudent = (id: string, displayName: string) =>
+  postJSON<{ id: string; display_name: string }>('/api/students', { id, display_name: displayName })
+
+export const createSession = (studentId: string, subtopicId: string) =>
+  postJSON<{ id: string }>('/api/sessions', { student_id: studentId, subtopic_id: subtopicId })
+
+export const getSession = (id: string) => call<SessionData>(`/api/sessions/${id}`)
+
+/** Stream the tutor's next message: `token` events, then `done` or `error`. */
+export const streamTutorTurn = (sessionId: string, signal?: AbortSignal) =>
+  postSSE(`/api/sessions/${sessionId}/tutor-turn`, {}, signal)

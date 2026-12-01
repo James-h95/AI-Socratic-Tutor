@@ -1,0 +1,114 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { createSession, getTopic, upsertStudent, type Topic } from '../lib/api'
+import { navigate } from '../lib/router'
+import { loadStudent, newStudentId, saveStudent, type StoredStudent } from '../lib/student'
+
+// Step 1: ask for a first name (once per browser).
+// Step 2: a tutor greeting bubble with the subtopics as chips.
+export default function Home() {
+  const [student, setStudent] = useState<StoredStudent | null>(loadStudent())
+  const [editingName, setEditingName] = useState(false)
+
+  if (!student || editingName) {
+    return (
+      <NameForm
+        initial={student?.name ?? ''}
+        onDone={(s) => {
+          setStudent(s)
+          setEditingName(false)
+        }}
+      />
+    )
+  }
+  return <SubtopicPicker student={student} onChangeName={() => setEditingName(true)} />
+}
+
+function NameForm({ initial, onDone }: { initial: string; onDone: (s: StoredStudent) => void }) {
+  const [name, setName] = useState(initial)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const trimmed = name.trim()
+    if (!trimmed) return setError('Type your first name to start.')
+    setSaving(true)
+    setError(null)
+    try {
+      const student = { id: loadStudent()?.id ?? newStudentId(), name: trimmed }
+      await upsertStudent(student.id, student.name)
+      saveStudent(student)
+      onDone(student)
+    } catch {
+      setError("Couldn't save your name. Check your connection and try again.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <main className="page narrow">
+      <h1 className="section-title">Science tutor</h1>
+      <form className="card" onSubmit={submit}>
+        <label htmlFor="name">What's your first name?</label>
+        <input
+          id="name"
+          value={name}
+          maxLength={40}
+          autoComplete="given-name"
+          onChange={(e) => setName(e.target.value)}
+        />
+        {error && <p className="form-error">{error}</p>}
+        <button className="btn" disabled={saving}>
+          {saving ? 'Saving…' : "Let's go"}
+        </button>
+      </form>
+    </main>
+  )
+}
+
+function SubtopicPicker({ student, onChangeName }: { student: StoredStudent; onChangeName: () => void }) {
+  const [topic, setTopic] = useState<Topic | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [starting, setStarting] = useState<string | null>(null)
+
+  useEffect(() => {
+    getTopic()
+      .then(setTopic)
+      .catch(() => setError("Couldn't load the topics. Refresh the page to try again."))
+  }, [])
+
+  async function start(subtopicId: string) {
+    setStarting(subtopicId)
+    setError(null)
+    try {
+      const session = await createSession(student.id, subtopicId)
+      navigate(`/session/${session.id}`)
+    } catch {
+      setError("Couldn't start the session. Please try again.")
+      setStarting(null)
+    }
+  }
+
+  return (
+    <main className="page narrow">
+      <h1 className="section-title">{topic ? `${topic.subject}: ${topic.topic}` : 'Science tutor'}</h1>
+      <div className="bubble tutor">
+        <p>Hi {student.name}! What would you like to explore today?</p>
+        {topic && (
+          <div className="chips">
+            {topic.subtopics.map((s) => (
+              <button key={s.id} className="chip" disabled={starting !== null} onClick={() => start(s.id)}>
+                {starting === s.id ? 'Starting…' : s.title}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {error && <p className="form-error">{error}</p>}
+      <button className="link" onClick={onChangeName}>
+        Not {student.name}? Change name
+      </button>
+    </main>
+  )
+}

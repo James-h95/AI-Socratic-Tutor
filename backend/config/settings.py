@@ -9,6 +9,7 @@ is loaded automatically; in production the host sets real env vars.
 import os
 from pathlib import Path
 
+import dj_database_url
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # backend/
@@ -96,13 +97,13 @@ TEMPLATES = [
 # ASGI only: we need async views for streaming (SSE). Run with uvicorn.
 ASGI_APPLICATION = "config.asgi.application"
 
-# M0: SQLite. M2 switches to DATABASE_URL (Postgres) — see docs/DECISIONS.md.
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
-    }
-}
+# Production: Postgres via DATABASE_URL (Railway sets it). Locally and in tests,
+# an empty DATABASE_URL falls back to SQLite. The container's disk is wiped on
+# every deploy, so production must not use SQLite or sessions would vanish.
+# conn_max_age=0: one connection per request; persistent connections are
+# unreliable with Django's async views under ASGI.
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip() or f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
+DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=0)}
 
 AUTH_PASSWORD_VALIDATORS = []  # no real auth in this app (brief req. 7)
 

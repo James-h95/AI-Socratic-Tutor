@@ -4,7 +4,7 @@ A web app where a Year 8 student works through a science topic (Cells) with an A
 
 **Live:** https://ai-socratic-tutor-production.up.railway.app
 
-> Status: work in progress. Streaming is deployed and working; sessions, assessment and the progress panel are being built next.
+> Status: work in progress. A student can enter a name, pick a subtopic and get a streamed opening question; sessions are saved. Replies, assessment and the live progress panel are next.
 
 ## How it works
 
@@ -54,7 +54,7 @@ cp .env.example .env   # then fill in ANTHROPIC_API_KEY
 Backend (port 8000):
 
 ```bash
-cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python manage.py migrate
 ```
 
 ```bash
