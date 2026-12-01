@@ -23,6 +23,7 @@ export type SessionData = {
   subtopic_id: string
   subtopic_title: string
   focus_outcome_id: string | null
+  reply_in_progress: boolean // the tutor is replying right now (e.g. this page was reloaded mid-reply)
   outcomes: OutcomeStatus[]
   messages: ChatMessage[]
 }
@@ -87,3 +88,15 @@ export type ParentSummary = {
 }
 
 export const getSummary = (sessionId: string) => call<ParentSummary>(`/api/sessions/${sessionId}/summary`)
+
+export type SessionListItem = {
+  id: string
+  subtopic_id: string
+  subtopic_title: string
+  status: SessionData['status']
+  secure_count: number
+  outcome_count: number
+  updated_at: string
+}
+
+export const listSessions = (studentId: string) => call<SessionListItem[]>(`/api/students/${studentId}/sessions`)

@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { createSession, getTopic, upsertStudent, type Topic } from '../lib/api'
+import { createSession, getTopic, listSessions, upsertStudent, type SessionListItem, type Topic } from '../lib/api'
 import { navigate } from '../lib/router'
 import { loadStudent, newStudentId, saveStudent, type StoredStudent } from '../lib/student'
+import { timeAgo } from '../lib/time'
 
 // Step 1: ask for a first name (once per browser).
 // Step 2: a tutor greeting bubble with the subtopics as chips.
@@ -71,12 +72,18 @@ function SubtopicPicker({ student, onChangeName }: { student: StoredStudent; onC
   const [topic, setTopic] = useState<Topic | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState<string | null>(null)
+  const [sessions, setSessions] = useState<SessionListItem[]>([])
 
   useEffect(() => {
     getTopic()
       .then(setTopic)
       .catch(() => setError("Couldn't load the topics. Refresh the page to try again."))
-  }, [])
+    listSessions(student.id)
+      .then(setSessions)
+      .catch(() => setSessions([])) // the list is a convenience; picking a topic still works
+  }, [student.id])
+
+  const inProgress = new Set(sessions.filter((s) => s.status === 'active').map((s) => s.subtopic_id))
 
   async function start(subtopicId: string) {
     setStarting(subtopicId)
@@ -100,15 +107,47 @@ function SubtopicPicker({ student, onChangeName }: { student: StoredStudent; onC
             {topic.subtopics.map((s) => (
               <button key={s.id} className="chip" disabled={starting !== null} onClick={() => start(s.id)}>
                 {starting === s.id ? 'Starting…' : s.title}
+                {inProgress.has(s.id) && starting !== s.id && <span className="chip-note"> · continue</span>}
               </button>
             ))}
           </div>
         )}
       </div>
       {error && <p className="form-error">{error}</p>}
+      {sessions.length > 0 && <SessionList sessions={sessions} />}
       <button className="link" onClick={onChangeName}>
         Not {student.name}? Change name
       </button>
     </main>
+  )
+}
+
+function SessionList({ sessions }: { sessions: SessionListItem[] }) {
+  return (
+    <section className="session-list">
+      <h2 className="section-title">Your sessions</h2>
+      <ul>
+        {sessions.map((s) => {
+          const active = s.status === 'active'
+          return (
+            <li key={s.id} className="card session-item">
+              <div>
+                <strong>{s.subtopic_title}</strong>
+                <span className="session-meta">
+                  {s.secure_count} of {s.outcome_count} secure · {active ? 'in progress' : s.status === 'completed' ? 'finished' : 'ended'} ·{' '}
+                  {timeAgo(s.updated_at)}
+                </span>
+              </div>
+              <button
+                className={active ? 'btn' : 'btn secondary'}
+                onClick={() => navigate(active ? `/session/${s.id}` : `/session/${s.id}/summary`)}
+              >
+                {active ? 'Continue' : 'See summary'}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }

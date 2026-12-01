@@ -4,11 +4,12 @@ import asyncio
 import logging
 import uuid
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from django.conf import settings
 from django.db import IntegrityError, connection
+from django.db.models import Q
 from django.utils import timezone
 from ninja import NinjaAPI, Schema, Status
 from ninja.errors import HttpError
@@ -136,6 +137,7 @@ class SessionOut(Schema):
     subtopic_id: str
     subtopic_title: str
     focus_outcome_id: str | None
+    reply_in_progress: bool  # the tutor is replying right now (e.g. the page was reloaded mid-reply)
     outcomes: list[OutcomeStatusOut]
     messages: list[MessageOut]
 
@@ -145,15 +147,59 @@ class StudentMessageIn(Schema):
     content: StudentText
 
 
-@api.post("/sessions", response={201: SessionCreatedOut})
+@api.post("/sessions", response={200: SessionCreatedOut, 201: SessionCreatedOut})
 async def create_session(request, payload: SessionIn):
+    """
+    Start a session on a subtopic. If the student already has an active session
+    on that subtopic, return it (200) instead, so progress isn't split across duplicates.
+    """
     if topics.get_subtopic(payload.subtopic_id) is None:
         raise HttpError(422, "Unknown subtopic")
     student = await Student.objects.filter(id=payload.student_id).afirst()
     if student is None:
         raise HttpError(404, "Unknown student")
+    existing = await (
+        Session.objects.filter(student=student, subtopic_id=payload.subtopic_id, status=Session.Status.ACTIVE)
+        .order_by("-updated_at")
+        .afirst()
+    )
+    if existing:
+        return Status(200, existing)
     session = await Session.objects.acreate(student=student, subtopic_id=payload.subtopic_id)
     return Status(201, session)
+
+
+class SessionListItem(Schema):
+    id: uuid.UUID
+    subtopic_id: str
+    subtopic_title: str
+    status: str
+    secure_count: int
+    outcome_count: int
+    updated_at: datetime
+
+
+@api.get("/students/{student_id}/sessions", response=list[SessionListItem])
+async def list_sessions(request, student_id: uuid.UUID):
+    """The student's recent sessions, newest first, for the home screen."""
+    sessions = [s async for s in Session.objects.filter(student_id=student_id).order_by("-updated_at")[:20]]
+    assessments = [a async for a in OutcomeAssessment.objects.filter(session__in=sessions)]
+    items = []
+    for session in sessions:
+        subtopic = topics.get_subtopic(session.subtopic_id)
+        if subtopic is None:  # topic file changed since; nothing sensible to show
+            continue
+        statuses = outcome_statuses(subtopic, [a for a in assessments if a.session_id == session.id])
+        items.append({
+            "id": session.id,
+            "subtopic_id": subtopic.id,
+            "subtopic_title": subtopic.title,
+            "status": session.status,
+            "secure_count": len(secure_ids(statuses)),
+            "outcome_count": len(statuses),
+            "updated_at": session.updated_at,
+        })
+    return items
 
 
 async def _load_session(session_id: uuid.UUID):
@@ -172,6 +218,59 @@ def _outcomes_payload(statuses: list[OutcomeStatus]) -> list[dict]:
     return [{"id": s.outcome_id, "text": s.text, "level": s.level, "evidence": s.evidence} for s in statuses]
 
 
+# --- Reply lock -------------------------------------------------------------------
+# Only one tutor reply per session at a time. Without this, reloading mid-reply
+# shows "interrupted, Retry" (the reply isn't saved yet) and Retry starts a second
+# reply alongside the first. The lock is a timestamp on the session, taken with a
+# single conditional UPDATE so two requests can't both get it.
+
+REPLY_LOCK_SECONDS = 90  # longer than any normal turn; covers a crashed server
+
+
+def _lock_is_stale_before() -> datetime:
+    return timezone.now() - timedelta(seconds=REPLY_LOCK_SECONDS)
+
+
+def _reply_in_progress(session: Session) -> bool:
+    return session.reply_started_at is not None and session.reply_started_at > _lock_is_stale_before()
+
+
+async def _claim_reply_lock(session_id: uuid.UUID) -> bool:
+    free = Q(reply_started_at__isnull=True) | Q(reply_started_at__lt=_lock_is_stale_before())
+    return await Session.objects.filter(free, id=session_id).aupdate(reply_started_at=timezone.now()) == 1
+
+
+async def _release_reply_lock(session_id: uuid.UUID) -> None:
+    await Session.objects.filter(id=session_id).aupdate(reply_started_at=None)
+
+
+async def _locked_turn(session_id: uuid.UUID):
+    """
+    Take the lock, then (re)load the session inside it: the state may have
+    changed while we waited, e.g. the reply we'd retry has just been saved.
+    Returns the loaded session; the caller must release the lock.
+    """
+    if not await _claim_reply_lock(session_id):
+        raise HttpError(409, "The tutor is already replying")
+    try:
+        loaded = await _load_session(session_id)
+        if loaded[0].status != Session.Status.ACTIVE:
+            raise HttpError(409, "This session has ended")
+        return loaded
+    except BaseException:
+        await _release_reply_lock(session_id)
+        raise
+
+
+async def _releasing_lock(session_id: uuid.UUID, events):
+    """Stream `events`, then release the lock however the stream ends (done, error, disconnect)."""
+    try:
+        async for event in events:
+            yield event
+    finally:
+        await asyncio.shield(_release_reply_lock(session_id))
+
+
 @api.get("/sessions/{session_id}", response=SessionOut)
 async def get_session(request, session_id: uuid.UUID):
     """Everything the UI needs to show (or resume) a session."""
@@ -185,6 +284,7 @@ async def get_session(request, session_id: uuid.UUID):
         "subtopic_id": subtopic.id,
         "subtopic_title": subtopic.title,
         "focus_outcome_id": focus.id if focus else None,
+        "reply_in_progress": _reply_in_progress(session),
         "outcomes": _outcomes_payload(statuses),
         "messages": history,
     }
@@ -203,27 +303,30 @@ async def send_message(request, session_id: uuid.UUID, payload: StudentMessageIn
 
     SSE events: `assessment` (unless the assessor failed), `token`*, then `done` or `error`.
     Sending the same client_id again after a failed reply just retries the reply.
+    409 if the session has ended, it isn't the student's turn, or a reply is already in progress.
     """
-    session, subtopic, history, assessments = await _load_session(session_id)
-    if session.status != Session.Status.ACTIVE:
-        raise HttpError(409, "This session has ended")
-
-    existing = next((m for m in history if m.client_id == payload.client_id), None)
-    if existing:
-        if _is_tutors_turn(history):  # the earlier reply failed: try the reply again
-            return sse_response(_reply_events(session, subtopic, history, assessments))
-        raise HttpError(409, "That message was already sent")
-    if _is_tutors_turn(history):
-        raise HttpError(409, "Wait for the tutor's reply first")
-
+    session, subtopic, history, assessments = await _locked_turn(session_id)
     try:
-        message = await Message.objects.acreate(
-            session=session, role=Message.Role.STUDENT, content=payload.content, client_id=payload.client_id
-        )
-    except IntegrityError:  # the same send arrived twice at once
-        raise HttpError(409, "That message was already sent") from None
-    history.append(message)
-    return sse_response(_assess_then_reply(session, subtopic, history, assessments, message))
+        existing = next((m for m in history if m.client_id == payload.client_id), None)
+        if existing:
+            if not _is_tutors_turn(history):
+                raise HttpError(409, "That message was already sent")
+            events = _reply_events(session, subtopic, history, assessments)  # the earlier reply failed: retry it
+        else:
+            if _is_tutors_turn(history):
+                raise HttpError(409, "Wait for the tutor's reply first")
+            try:
+                message = await Message.objects.acreate(
+                    session=session, role=Message.Role.STUDENT, content=payload.content, client_id=payload.client_id
+                )
+            except IntegrityError:  # the same send arrived twice at once
+                raise HttpError(409, "That message was already sent") from None
+            history.append(message)
+            events = _assess_then_reply(session, subtopic, history, assessments, message)
+    except BaseException:
+        await _release_reply_lock(session_id)
+        raise
+    return sse_response(_releasing_lock(session_id, events))
 
 
 @api.post("/sessions/{session_id}/tutor-turn")
@@ -233,12 +336,20 @@ async def tutor_turn(request, session_id: uuid.UUID):
     the opening question, or a retry after a failed reply.
     SSE events: `token`* then `done` {message_id, session_status}, or `error`.
     """
-    session, subtopic, history, assessments = await _load_session(session_id)
-    if session.status != Session.Status.ACTIVE:
-        raise HttpError(409, "This session has ended")
+    session, subtopic, history, assessments = await _locked_turn(session_id)
     if not _is_tutors_turn(history):
+        await _release_reply_lock(session_id)
         raise HttpError(409, "Waiting for the student's reply")
-    return sse_response(_reply_events(session, subtopic, history, assessments))
+
+    # If the student's last message was never assessed (e.g. the page was reloaded
+    # while the assessor was running), assess it now, before the reply.
+    complete = [m for m in history if m.status == Message.Status.COMPLETE]
+    last = complete[-1] if complete else None
+    if last and last.role == Message.Role.STUDENT and not any(a.message_id == last.id for a in assessments):
+        events = _assess_then_reply(session, subtopic, history, assessments, last)
+    else:
+        events = _reply_events(session, subtopic, history, assessments)
+    return sse_response(_releasing_lock(session_id, events))
 
 
 class EndOut(Schema):

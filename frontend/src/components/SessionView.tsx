@@ -101,7 +101,8 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
     started.current = true
     load()
       .then((data) => {
-        if (data.status === 'active' && data.messages.length === 0) runTutorTurn() // opening question
+        // Opening question, unless one is already being written (e.g. this page was reloaded).
+        if (data.status === 'active' && data.messages.length === 0 && !data.reply_in_progress) runTutorTurn()
       })
       .catch((err) =>
         setLoadError(
@@ -109,6 +110,15 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
         ),
       )
   }, [load, runTutorTurn])
+
+  // Reloaded while the tutor was replying (here or in another tab): the reply is still being
+  // written on the server. Check again every 2 s until it's saved, instead of offering Retry.
+  const waiting = !!session?.reply_in_progress && !busy
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => load().catch(() => undefined), 2000)
+    return () => clearTimeout(timer)
+  }, [waiting, session, load])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -136,8 +146,8 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
   const last = session.messages.at(-1)
   const active = session.status === 'active'
   // The tutor should be speaking but isn't: its last reply broke, or it never started after the student's message.
-  const interrupted = active && !busy && (last?.role === 'tutor' ? last.status !== 'complete' : complete.at(-1)?.role === 'student')
-  const studentsTurn = active && !busy && complete.at(-1)?.role === 'tutor'
+  const interrupted = active && !busy && !waiting && (last?.role === 'tutor' ? last.status !== 'complete' : complete.at(-1)?.role === 'student')
+  const studentsTurn = active && !busy && !waiting && complete.at(-1)?.role === 'tutor'
   // Show complete messages, plus the latest one if it was cut off (older cut-off ones were retried).
   const visible = session.messages.filter((m) => m.status === 'complete' || m === last)
 
@@ -158,6 +168,13 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
           {visible.map((m) => (
             <Bubble key={m.id} message={m} />
           ))}
+          {waiting && (
+            <div className="bubble tutor">
+              <p>
+                <span className="thinking">The tutor is still replying…</span>
+              </p>
+            </div>
+          )}
           {streamingText !== null && (
             <div className="bubble tutor">
               <p>{streamingText || <span className="thinking">Thinking…</span>}</p>

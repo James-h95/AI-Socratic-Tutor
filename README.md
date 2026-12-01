@@ -4,7 +4,7 @@ A web app where a Year 8 student works through a science topic (Cells) with an A
 
 **Live:** https://ai-socratic-tutor-production.up.railway.app
 
-> Status: work in progress. The full loop works: replies are assessed, the tutor's answer streams back, progress updates live, and a session ends (all goals secured, or the student stops) with a parent report card. Resuming from a session list is next.
+> Status: work in progress. The full loop works: replies are assessed, the tutor's answer streams back, progress updates live, sessions can be resumed from a list (or by refreshing), and a session ends with a parent report card. Failure handling and evals are next.
 
 ## How it works
 
@@ -27,7 +27,8 @@ Browser (React)  ──POST──▶  Django (async, uvicorn)  ──▶  Anthro
 - **"Never give the answer"** is enforced by the prompt and checked by evals. Checking each reply before sending it would mean buffering the whole reply and losing streaming.
 - **Stuck students:** after 3 wrong or "I don't know" answers in a row on the same outcome, the tutor is told to give a bigger, more concrete hint (still not the answer).
 - **Parent summary: facts from data, words from the model.** Goals reached, the student's own words, time spent and mix-ups are computed in code; a cheap model only writes four short sentences around them, so the report can't invent anything. If that call fails, the facts still show.
-- **No login.** The browser generates an anonymous student ID; session IDs are random UUIDs.
+- **No login.** The browser generates an anonymous student ID; session IDs are random UUIDs. Known limit: a different browser or device counts as a new student.
+- **One tutor reply at a time per session.** A small lock on the session stops a refresh, a second tab or a double-click from starting two replies at once.
 - **Models are config.** `TUTOR_MODEL` / `ASSESSOR_MODEL` env vars; switching models needs no code change.
 
 ## Stack

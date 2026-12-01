@@ -35,6 +35,9 @@ class Session(models.Model):
     # The AI-written part of the parent summary, saved once it's generated
     # (facts are recomputed from the data on every view). None until then.
     parent_summary = models.JSONField(null=True, blank=True)
+    # Set while the tutor is replying, so a reload or second tab can't start a
+    # second reply at the same time. Treated as expired after a while (see api.py).
+    reply_started_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
