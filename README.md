@@ -4,7 +4,7 @@ A web app where a Year 8 student works through a science topic (Cells) with an A
 
 **Live:** https://ai-socratic-tutor-production.up.railway.app
 
-> Status: work in progress. Students can chat with the tutor, see their progress, resume a session, and get a parent report card. Tutor failures support retry. Evals are next.
+> Status: work in progress. Students can chat with the tutor, see their progress, resume a session, and get a parent report card. Tutor failures support retry, and scripted evals check tutor behaviour.
 
 ## How it works
 
@@ -80,6 +80,19 @@ cd frontend && npm run build
 
 ## Tests
 
+Backend tests use fake model responses and run without an API key.
+
 ```bash
 cd backend && .venv/bin/pytest
 ```
+
+## Live tutor evals
+
+From the repo root with `ANTHROPIC_API_KEY` set in `.env` or the environment:
+
+```bash
+backend/.venv/bin/python evals/run.py
+backend/.venv/bin/python evals/run.py --case wrong-three-times
+```
+
+The six cases run through the same Django endpoints as the chat, using a temporary SQLite database. They cover the opening, “just tell me”, prompt injection, three wrong answers, off-topic replies, and an oversized paste. The configured models make real API calls. An assessor-model grading pass flags answer leakage, tone, and case-specific behaviour. The script prints the transcripts and flags for human review. Exit codes are `0` for all pass, `1` for behaviour failures, and `2` for run errors.

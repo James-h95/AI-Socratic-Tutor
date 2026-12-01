@@ -86,9 +86,13 @@ def _turn_instructions(focus: Outcome | None, opening: bool, guidance: TurnGuida
     lines = []
     if opening:
         lines.append(
-            "This is the start of the session. Greet the student by name in one short sentence, "
-            "then ask one opening question about the focus that finds out what they already think. "
-            "Do not explain anything yet."
+            "This is the start of the session. Reply with exactly two sentences: a short greeting "
+            "using the student's name, then one open question about what they already think. "
+            "Use the focus to choose the subject of the question. Keep the learning outcome itself "
+            "out of the reply, even as a quote or a premise in the question. "
+            "Leave out definitions, facts, examples, and hints until the student replies. "
+            "Follow this format, using the actual student's name and topic: "
+            '"Hi Alex! What comes to mind when you hear the word friction in science?"'
         )
     if focus is None:
         lines.append(

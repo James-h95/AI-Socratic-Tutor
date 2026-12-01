@@ -149,7 +149,14 @@ def test_student_cannot_send_before_the_opening(monkeypatch):
 @pytest.mark.parametrize("text", ["", "   ", "x" * 1001])
 def test_empty_or_too_long_message_rejected(monkeypatch, text):
     session_id = started_session(monkeypatch)
+    tutor = FakeLLM()
+    assessor = FakeAssessor()
+    monkeypatch.setattr(llm, "stream_reply", tutor)
+    monkeypatch.setattr(llm, "assess", assessor)
+
     assert send(session_id, text)[0].status_code == 422
+    assert not tutor.calls and not assessor.calls
+    assert not Message.objects.filter(session_id=session_id, role=Message.Role.STUDENT).exists()
 
 
 def test_turn_allowance_is_shared_and_expiry_allows_the_draft_to_be_sent(monkeypatch, settings):
