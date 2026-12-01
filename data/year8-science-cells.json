@@ -1,0 +1,33 @@
+{
+  "year": 8,
+  "subject": "Science",
+  "topic": "Cells",
+  "subtopics": [
+    {
+      "id": "basic-unit",
+      "title": "Cells as the basic unit of life",
+      "outcomes": [
+        { "id": "LO1", "text": "Explain why cells are called the basic unit of all living things" },
+        { "id": "LO2", "text": "Tell unicellular and multicellular organisms apart, with an example of each" }
+      ],
+      "misconceptions": ["Only animals are made of cells", "Bigger organisms have bigger cells"]
+    },
+    {
+      "id": "structures",
+      "title": "Cell structures",
+      "outcomes": [
+        { "id": "LO3", "text": "Describe what the nucleus, cell membrane and mitochondria do" },
+        { "id": "LO4", "text": "Explain why plant cells have a cell wall and chloroplasts but animal cells don't" }
+      ],
+      "misconceptions": ["The cell wall and cell membrane are the same thing"]
+    },
+    {
+      "id": "specialised",
+      "title": "Specialised cells",
+      "outcomes": [
+        { "id": "LO5", "text": "Explain how the shape of a red blood cell or nerve cell suits its job" }
+      ],
+      "misconceptions": ["All cells in the body look the same"]
+    }
+  ]
+}
