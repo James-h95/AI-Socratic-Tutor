@@ -29,6 +29,15 @@ export type SessionData = {
 
 export type TurnError = { kind: string; message: string; retryable: boolean }
 
+/** Sent before the tutor replies, once the student's message has been assessed. */
+export type AssessmentEvent = {
+  outcomes: OutcomeStatus[]
+  focus_outcome_id: string | null
+  just_secured: string | null
+}
+
+export type DoneEvent = { message_id: number; session_status: SessionData['status'] }
+
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init)
   if (!res.ok) throw new HttpError(res.status, await res.text())
@@ -56,3 +65,7 @@ export const getSession = (id: string) => call<SessionData>(`/api/sessions/${id}
 /** Stream the tutor's next message: `token` events, then `done` or `error`. */
 export const streamTutorTurn = (sessionId: string, signal?: AbortSignal) =>
   postSSE(`/api/sessions/${sessionId}/tutor-turn`, {}, signal)
+
+/** Send the student's reply: `assessment`, then `token` events, then `done` or `error`. */
+export const streamStudentMessage = (sessionId: string, clientId: string, content: string, signal?: AbortSignal) =>
+  postSSE(`/api/sessions/${sessionId}/messages`, { client_id: clientId, content }, signal)

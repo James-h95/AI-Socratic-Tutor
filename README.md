@@ -4,7 +4,7 @@ A web app where a Year 8 student works through a science topic (Cells) with an A
 
 **Live:** https://ai-socratic-tutor-production.up.railway.app
 
-> Status: work in progress. A student can enter a name, pick a subtopic and get a streamed opening question; sessions are saved. Replies, assessment and the live progress panel are next.
+> Status: work in progress. The core loop works: the student replies, each reply is assessed, the tutor's answer streams back, and the progress panel updates live. Ending a session early and the parent summary are next.
 
 ## How it works
 
@@ -21,10 +21,11 @@ Browser (React)  ──POST──▶  Django (async, uvicorn)  ──▶  Anthro
 
 ## Key design decisions
 
-- **Two model calls per turn.** The tutor model streams plain text. A cheaper assessor model then returns structured JSON (outcome, understanding level, evidence) validated against a schema. The current Sonnet model also rejects forced tool calls, so asking the tutor to end every reply with a tool call wouldn't be guaranteed. `scripts/check_forced_tool_choice.py` checks this.
+- **Two model calls per turn.** A cheaper assessor model first judges the student's message and returns structured JSON (understanding level, evidence quote, misconceptions, attempt) validated against a schema. The tutor model then streams its reply, already knowing the new progress, so it can confirm and move on in the same turn. The current Sonnet model also rejects forced tool calls, so asking the tutor to end every reply with a tool call wouldn't be guaranteed. `scripts/check_forced_tool_choice.py` checks this.
 - **The server picks the outcome** being worked on: the first one in the subtopic that isn't secure yet. Predictable and testable.
 - **"Secure" needs evidence.** The assessor must quote the student, and the server checks that the quote really appears in the student's messages, isn't just "yes/ok", and isn't an echo of the tutor. Otherwise it's downgraded to "partly". Once secure, an outcome stays secure for ending the session, but every assessment is kept so the parent summary can mention slips.
-- **"Never give the answer"** is enforced by the prompt, then checked afterwards by the assessor and by evals. Checking before sending would mean buffering the whole reply and losing streaming.
+- **"Never give the answer"** is enforced by the prompt and checked by evals. Checking each reply before sending it would mean buffering the whole reply and losing streaming.
+- **Stuck students:** after 3 wrong or "I don't know" answers in a row on the same outcome, the tutor is told to give a bigger, more concrete hint (still not the answer).
 - **No login.** The browser generates an anonymous student ID; session IDs are random UUIDs.
 - **Models are config.** `TUTOR_MODEL` / `ASSESSOR_MODEL` env vars; switching models needs no code change.
 

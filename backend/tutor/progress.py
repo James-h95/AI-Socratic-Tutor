@@ -39,3 +39,16 @@ def outcome_statuses(subtopic: Subtopic, assessments: list[OutcomeAssessment]) -
 
 def secure_ids(statuses: list[OutcomeStatus]) -> set[str]:
     return {s.outcome_id for s in statuses if s.level == Level.SECURE}
+
+
+MISSES_BEFORE_BIGGER_HINT = 3
+
+
+def misses_in_a_row(assessments: list[OutcomeAssessment], outcome_id: str) -> int:
+    """Consecutive incorrect / no-attempt answers on this outcome, counting back from the latest."""
+    count = 0
+    for a in reversed([a for a in assessments if a.outcome_id == outcome_id]):
+        if a.attempt == OutcomeAssessment.Attempt.CORRECT:
+            break
+        count += 1
+    return count

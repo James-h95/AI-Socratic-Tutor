@@ -128,6 +128,7 @@ ASSESSOR_MODEL = os.environ.get("ASSESSOR_MODEL", "claude-haiku-5-5")
 TUTOR_EFFORT = os.environ.get("TUTOR_EFFORT", "low")  # low | medium | high
 TUTOR_MAX_TOKENS = int(os.environ.get("TUTOR_MAX_TOKENS", "2048"))
 LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "60"))
+ASSESSOR_TIMEOUT_SECONDS = float(os.environ.get("ASSESSOR_TIMEOUT_SECONDS", "15"))
 TOPIC_FILE = REPO_ROOT / os.environ.get("TOPIC_FILE", "data/year8-science-cells.json")
 
 # Log our own app at INFO (e.g. per-reply timing) alongside uvicorn's output.

@@ -61,3 +61,22 @@ class FakeLLM:
 def reply(*texts: str) -> FakeLLM:
     """A fake LLM that streams `texts` and finishes normally."""
     return FakeLLM(*(llm.TextDelta(t) for t in texts), llm.ReplyFinished("end_turn", 10, 5))
+
+
+class FakeAssessor:
+    """Replaces llm.assess. Returns the queued verdicts in order (an LLMError is raised instead)."""
+
+    def __init__(self, *verdicts):
+        self.verdicts = list(verdicts)
+        self.calls: list[str] = []
+
+    async def __call__(self, system, prompt, schema):
+        self.calls.append(prompt)
+        verdict = self.verdicts.pop(0)
+        if isinstance(verdict, Exception):
+            raise verdict
+        return schema(**verdict)
+
+
+def verdict(level="partly", evidence="", attempt="none", misconceptions=()):
+    return {"level": level, "evidence": evidence, "attempt": attempt, "misconceptions_shown": list(misconceptions)}

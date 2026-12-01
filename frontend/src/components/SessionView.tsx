@@ -1,16 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getSession, streamTutorTurn, type ChatMessage, type SessionData, type TurnError } from '../lib/api'
+import {
+  getSession,
+  streamStudentMessage,
+  streamTutorTurn,
+  type AssessmentEvent,
+  type ChatMessage,
+  type DoneEvent,
+  type SessionData,
+  type TurnError,
+} from '../lib/api'
 import { navigate } from '../lib/router'
-import { HttpError } from '../lib/sse'
-
-const LEVEL_LABEL = { not_yet: 'Not yet', partly: 'Partly', secure: 'Secure' } as const
+import { HttpError, type SSEEvent } from '../lib/sse'
+import Composer from './Composer'
+import ProgressPanel from './ProgressPanel'
 
 export default function SessionView({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState<SessionData | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [streamingText, setStreamingText] = useState<string | null>(null) // reply arriving now
+  const [busy, setBusy] = useState(false) // a turn is in progress
+  const [streamingText, setStreamingText] = useState<string | null>(null) // tutor reply arriving now
   const [turnError, setTurnError] = useState<string | null>(null)
+  const [justSecured, setJustSecured] = useState<string | null>(null) // outcome id to celebrate
+  const [restoreDraft, setRestoreDraft] = useState<{ text: string; n: number } | null>(null)
   const started = useRef(false)
+  const endRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
     const data = await getSession(sessionId)
@@ -18,20 +31,58 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
     return data
   }, [sessionId])
 
-  const runTutorTurn = useCallback(async () => {
-    setTurnError(null)
-    setStreamingText('')
-    try {
-      for await (const { event, data } of streamTutorTurn(sessionId)) {
-        if (event === 'token') setStreamingText((prev) => (prev ?? '') + (data as { text: string }).text)
-        else if (event === 'error') setTurnError((data as TurnError).message)
+  /** Read one turn's SSE events and update the screen as they arrive. */
+  const consume = useCallback(async (events: AsyncGenerator<SSEEvent>) => {
+    for await (const { event, data } of events) {
+      if (event === 'assessment') {
+        const a = data as AssessmentEvent
+        setSession((s) => (s ? { ...s, outcomes: a.outcomes, focus_outcome_id: a.focus_outcome_id } : s))
+        if (a.just_secured) setJustSecured(a.just_secured)
+      } else if (event === 'token') {
+        setStreamingText((prev) => (prev ?? '') + (data as { text: string }).text)
+      } else if (event === 'error') {
+        setTurnError((data as TurnError).message)
+      } else if (event === 'done') {
+        const status = (data as DoneEvent).session_status
+        setSession((s) => (s ? { ...s, status } : s))
       }
-    } catch (err) {
-      setTurnError(err instanceof HttpError && err.status === 409 ? null : 'The tutor got interrupted. Please try again.')
     }
-    setStreamingText(null)
-    await load().catch(() => undefined) // the server saved the reply (or the partial one)
-  }, [sessionId, load])
+  }, [])
+
+  const runTurn = useCallback(
+    async (start: () => AsyncGenerator<SSEEvent>) => {
+      setBusy(true)
+      setTurnError(null)
+      setStreamingText('')
+      try {
+        await consume(start())
+      } catch (err) {
+        if (!(err instanceof HttpError && err.status === 409)) setTurnError('The tutor got interrupted. Please try again.')
+      }
+      setStreamingText(null)
+      setBusy(false)
+      return load().catch(() => null) // the server has saved everything; show its version
+    },
+    [consume, load],
+  )
+
+  const runTutorTurn = useCallback(() => runTurn(() => streamTutorTurn(sessionId)), [runTurn, sessionId])
+
+  async function sendReply(text: string) {
+    setRestoreDraft(null)
+    const clientId = crypto.randomUUID()
+    const sentBefore = studentMessageCount(session)
+    // Show the student's message straight away; the reload after the turn replaces it with the saved one.
+    setSession((s) =>
+      s ? { ...s, messages: [...s.messages, { id: -Date.now(), role: 'student', content: text, status: 'complete', created_at: '' }] } : s,
+    )
+    const saved = await runTurn(() => streamStudentMessage(sessionId, clientId, text))
+    // If the message never reached the server, give the text back so it isn't lost.
+    if (saved && studentMessageCount(saved) === sentBefore) {
+      setRestoreDraft((prev) => ({ text, n: (prev?.n ?? 0) + 1 }))
+      setTurnError("Your message didn't send. Check your connection and try again.")
+    }
+  }
 
   useEffect(() => {
     // Guard: React StrictMode runs effects twice in development.
@@ -42,9 +93,21 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
         if (data.status === 'active' && data.messages.length === 0) runTutorTurn() // opening question
       })
       .catch((err) =>
-        setLoadError(err instanceof HttpError && err.status === 404 ? "We couldn't find that session." : "Couldn't load the session. Refresh to try again."),
+        setLoadError(
+          err instanceof HttpError && err.status === 404 ? "We couldn't find that session." : "Couldn't load the session. Refresh to try again.",
+        ),
       )
   }, [load, runTutorTurn])
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [session?.messages.length, streamingText])
+
+  useEffect(() => {
+    if (!justSecured) return
+    const timer = setTimeout(() => setJustSecured(null), 2500)
+    return () => clearTimeout(timer)
+  }, [justSecured])
 
   if (loadError) {
     return (
@@ -58,27 +121,18 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
   }
   if (!session) return <main className="page narrow">Loading…</main>
 
+  const complete = session.messages.filter((m) => m.status === 'complete')
   const last = session.messages.at(-1)
-  const interrupted = streamingText === null && last?.role === 'tutor' && last.status !== 'complete'
+  const active = session.status === 'active'
+  // The tutor should be speaking but isn't: its last reply broke, or it never started after the student's message.
+  const interrupted = active && !busy && (last?.role === 'tutor' ? last.status !== 'complete' : complete.at(-1)?.role === 'student')
+  const studentsTurn = active && !busy && complete.at(-1)?.role === 'tutor'
   // Show complete messages, plus the latest one if it was cut off (older cut-off ones were retried).
   const visible = session.messages.filter((m) => m.status === 'complete' || m === last)
 
   return (
     <main className="page session">
-      <aside className="progress card">
-        <h2 className="section-title">Your progress</h2>
-        <ul>
-          {session.outcomes.map((o) => (
-            <li key={o.id} className={`outcome level-${o.level}`} title={o.evidence ? `You said: "${o.evidence}"` : undefined}>
-              <span className="pill">{LEVEL_LABEL[o.level]}</span>
-              <span>{o.text}</span>
-            </li>
-          ))}
-        </ul>
-        <button className="link" onClick={() => navigate('/')}>
-          ← All topics
-        </button>
-      </aside>
+      <ProgressPanel outcomes={session.outcomes} focusId={session.focus_outcome_id} justSecured={justSecured} />
 
       <section className="chat">
         <h1 className="section-title">{session.subtopic_title}</h1>
@@ -88,22 +142,40 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
           ))}
           {streamingText !== null && (
             <div className="bubble tutor">
-              <p>{streamingText || '…'}</p>
+              <p>{streamingText || <span className="thinking">Thinking…</span>}</p>
             </div>
           )}
+          <div ref={endRef} />
         </div>
 
         {(interrupted || turnError) && (
           <div className="notice" role="status">
             <p>{turnError ?? 'The tutor got interrupted.'}</p>
-            <button className="btn" onClick={runTutorTurn}>
-              Retry
+            {interrupted && (
+              <button className="btn" onClick={runTutorTurn}>
+                Retry
+              </button>
+            )}
+          </div>
+        )}
+
+        {session.status === 'completed' ? (
+          <div className="card done">
+            <h2>You've got every goal in this topic. Great work, {session.student_name}!</h2>
+            <button className="btn" onClick={() => navigate('/')}>
+              Choose another topic
             </button>
           </div>
+        ) : (
+          <Composer key={restoreDraft?.n ?? 0} disabled={!studentsTurn} onSend={sendReply} initialText={restoreDraft?.text} />
         )}
       </section>
     </main>
   )
+}
+
+function studentMessageCount(session: SessionData | null): number {
+  return session ? session.messages.filter((m) => m.role === 'student' && m.id > 0).length : 0
 }
 
 function Bubble({ message }: { message: ChatMessage }) {

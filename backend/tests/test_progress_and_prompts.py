@@ -66,3 +66,13 @@ def test_llm_messages_skip_broken_replies_and_alternate_roles():
         {"role": "assistant", "content": "What do you think a cell is?"},
         {"role": "user", "content": "A tiny part\n\nof a living thing"},
     ]
+
+
+def test_context_is_capped_to_recent_messages():
+    from tutor.prompts import MAX_CONTEXT_MESSAGES
+
+    history = [msg(Message.Role.TUTOR if i % 2 == 0 else Message.Role.STUDENT, f"m{i}") for i in range(40)]
+    messages = llm_messages(history)
+    sent = "\n\n".join(m["content"] for m in messages)
+    assert "m39" in sent and "m9" not in sent
+    assert sum(m["content"].count("m") for m in messages[1:]) <= MAX_CONTEXT_MESSAGES

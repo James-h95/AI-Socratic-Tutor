@@ -7,12 +7,15 @@ Everything else in the app calls these functions, so:
   so views never need to import `anthropic`.
 """
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from typing import TypeVar
 
 import anthropic
 from django.conf import settings
+from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +43,22 @@ class LLMError(Exception):
         super().__init__(f"{kind}: {detail}")
         self.kind = kind  # "rate_limited" | "unavailable" | "failed"
         self.retryable = retryable
+
+
+def _translate(err: anthropic.APIError) -> LLMError:
+    """Map SDK exceptions to LLMError. Most specific first."""
+    if isinstance(err, anthropic.RateLimitError):
+        logger.warning("LLM rate limited: %s", err)
+        return LLMError("rate_limited", retryable=True, detail=str(err))
+    if isinstance(err, anthropic.APIStatusError):
+        logger.error("LLM API error %s: %s", err.status_code, err)
+        retryable = err.status_code >= 500
+        return LLMError("unavailable" if retryable else "failed", retryable=retryable, detail=str(err))
+    if isinstance(err, anthropic.APIConnectionError):  # includes timeouts
+        logger.error("LLM connection error: %s", err)
+        return LLMError("unavailable", retryable=True, detail=str(err))
+    logger.error("LLM error: %s", err)
+    return LLMError("failed", retryable=False, detail=str(err))
 
 
 _client: anthropic.AsyncAnthropic | None = None
@@ -80,19 +99,50 @@ async def stream_reply(system: str, messages: list[dict]) -> AsyncIterator[TextD
             async for text in stream.text_stream:
                 yield TextDelta(text)
             final = await stream.get_final_message()
-    except anthropic.RateLimitError as err:
-        logger.warning("LLM rate limited: %s", err)
-        raise LLMError("rate_limited", retryable=True, detail=str(err)) from err
-    except anthropic.APIStatusError as err:
-        logger.error("LLM API error %s: %s", err.status_code, err)
-        retryable = err.status_code >= 500
-        raise LLMError("unavailable" if retryable else "failed", retryable=retryable, detail=str(err)) from err
-    except anthropic.APIConnectionError as err:  # includes timeouts
-        logger.error("LLM connection error: %s", err)
-        raise LLMError("unavailable", retryable=True, detail=str(err)) from err
+    except anthropic.APIError as err:
+        raise _translate(err) from err
 
     yield ReplyFinished(
         stop_reason=final.stop_reason,
         input_tokens=final.usage.input_tokens,
         output_tokens=final.usage.output_tokens,
     )
+
+
+Parsed = TypeVar("Parsed", bound=BaseModel)
+
+
+async def assess(system: str, prompt: str, schema: type[Parsed]) -> Parsed:
+    """
+    One assessor call returning JSON that matches `schema` (structured outputs:
+    the API constrains the reply to the schema, and the SDK validates it).
+
+    Raises LLMError on failure, refusal or timeout. The whole call, including
+    the SDK's own retry, is capped at ASSESSOR_TIMEOUT_SECONDS so a slow
+    assessment can't hold up the tutor's reply for long.
+    """
+    try:
+        response = await asyncio.wait_for(
+            get_client().with_options(max_retries=1).messages.parse(
+                model=settings.ASSESSOR_MODEL,
+                max_tokens=2048,
+                output_config={"effort": "low"},  # a quick judgement, not deep reasoning
+                system=system,
+                messages=[{"role": "user", "content": prompt}],
+                output_format=schema,
+            ),
+            timeout=settings.ASSESSOR_TIMEOUT_SECONDS,
+        )
+    except TimeoutError as err:
+        logger.error("Assessor timed out after %ss", settings.ASSESSOR_TIMEOUT_SECONDS)
+        raise LLMError("unavailable", retryable=True, detail="assessor timeout") from err
+    except anthropic.APIError as err:
+        raise _translate(err) from err
+    except ValueError as err:  # output didn't validate against the schema (pydantic.ValidationError)
+        logger.error("Assessor output failed validation: %s", err)
+        raise LLMError("failed", retryable=False, detail=str(err)) from err
+
+    if response.stop_reason != "end_turn" or response.parsed_output is None:
+        logger.error("Assessor gave no usable output (stop_reason=%s)", response.stop_reason)
+        raise LLMError("failed", retryable=False, detail=f"stop_reason={response.stop_reason}")
+    return response.parsed_output

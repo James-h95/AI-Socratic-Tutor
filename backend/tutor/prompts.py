@@ -6,6 +6,7 @@ session-specific part (subtopic, focus outcome, misconceptions) comes after.
 """
 
 import re
+from dataclasses import dataclass, field
 
 from .models import Message
 from .topics import Outcome, Subtopic, Topic
@@ -32,6 +33,8 @@ Safety and boundaries:
 # Never saved or shown to the student.
 SESSION_START = "[The student has just opened the session.]"
 
+MAX_CONTEXT_MESSAGES = 30
+
 
 def clean_name(name: str) -> str:
     """Display names go into the prompt: keep them short and single-line."""
@@ -39,37 +42,79 @@ def clean_name(name: str) -> str:
     return " ".join(name.split())[:40] or "there"
 
 
+@dataclass
+class TurnGuidance:
+    """What the server learned about the student's latest message (from the assessor)."""
+
+    just_secured: Outcome | None = None  # this message made an outcome secure
+    misconceptions: list[str] = field(default_factory=list)  # shown in this message
+    needs_bigger_hint: bool = False  # 3+ wrong / no attempts in a row on the focus
+
+
 def tutor_system_prompt(
     topic: Topic,
     subtopic: Subtopic,
-    focus: Outcome,
+    focus: Outcome | None,
     student_name: str,
-    opening: bool,
+    opening: bool = False,
+    guidance: TurnGuidance | None = None,
 ) -> str:
+    """`focus` is None once every outcome is secure: the tutor then wraps up."""
     outcomes = "\n".join(f"- {o.text}" for o in subtopic.outcomes)
     misconceptions = "\n".join(f"- {m}" for m in subtopic.misconceptions) or "- (none listed)"
+    focus_line = f"Focus on this one now: {focus.text}" if focus else "The student has now shown they understand every one of these."
     session = f"""
 This session
 Topic: {topic.subject}, {topic.topic}. Subtopic: {subtopic.title}.
 What the student should be able to do by the end:
 {outcomes}
 
-Focus on this one now: {focus.text}
+{focus_line}
 
 Common misconceptions to watch for:
 {misconceptions}
 
 The student's first name is {clean_name(student_name)}.
 """
-    if opening:
-        session += (
-            "\nThis is the start of the session. Greet the student by name in one short sentence, "
-            "then ask one opening question about the focus that finds out what they already think. "
-            "Do not explain anything yet.\n"
-        )
+    session += _turn_instructions(focus, opening, guidance or TurnGuidance())
     # In Australia, Year N students are roughly N+5 to N+6 years old.
     rules = TUTOR_RULES.format(year=topic.year, subject=topic.subject.lower(), age=f"{topic.year + 5}-{topic.year + 6}")
     return rules + session
+
+
+def _turn_instructions(focus: Outcome | None, opening: bool, guidance: TurnGuidance) -> str:
+    lines = []
+    if opening:
+        lines.append(
+            "This is the start of the session. Greet the student by name in one short sentence, "
+            "then ask one opening question about the focus that finds out what they already think. "
+            "Do not explain anything yet."
+        )
+    if focus is None:
+        lines.append(
+            "Wrap up: congratulate the student warmly and specifically on what they worked out "
+            "in two or three sentences. Do not ask a new question."
+        )
+        return "\nFor this reply:\n" + "\n".join(f"- {line}" for line in lines) + "\n"
+    if guidance.just_secured:
+        lines.append(
+            f"The student has just shown they understand: {guidance.just_secured.text}. "
+            "Tell them specifically what they got right in one sentence, then move on to the focus."
+        )
+    for m in guidance.misconceptions:
+        lines.append(
+            f'The student\'s last message suggests this misconception: "{m}". '
+            "Don't correct it directly; ask a question that helps them notice the problem."
+        )
+    if guidance.needs_bigger_hint:
+        lines.append(
+            "The student has struggled several times in a row. Give a bigger, more concrete hint: "
+            "for example a choice between two options, a fill-in-the-gap sentence, or an everyday example. "
+            "Still do not give the answer itself, and keep encouraging them."
+        )
+    if not lines:
+        return ""
+    return "\nFor this reply:\n" + "\n".join(f"- {line}" for line in lines) + "\n"
 
 
 def llm_messages(history: list[Message]) -> list[dict]:
@@ -80,11 +125,12 @@ def llm_messages(history: list[Message]) -> list[dict]:
     - Uses only complete messages: partial/failed tutor replies are shown in the UI
       with a retry, but never fed back to the model.
     - Merges consecutive messages from the same side, since roles must alternate.
+    - Keeps only the last MAX_CONTEXT_MESSAGES (D7). Sessions are short, so this
+      rarely bites; the prompt always carries the outcomes and current focus.
     """
+    complete = [m for m in history if m.status == Message.Status.COMPLETE][-MAX_CONTEXT_MESSAGES:]
     messages = [{"role": "user", "content": SESSION_START}]
-    for msg in history:
-        if msg.status != Message.Status.COMPLETE:
-            continue
+    for msg in complete:
         role = "assistant" if msg.role == Message.Role.TUTOR else "user"
         if messages[-1]["role"] == role:
             messages[-1]["content"] += "\n\n" + msg.content
