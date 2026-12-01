@@ -1,10 +1,7 @@
-# Runtime
+# Runtime (installed in the production image)
 Django>=5.2,<6
 django-ninja>=1.8,<2
 uvicorn>=0.32
 anthropic>=2.14,<3
 python-dotenv>=1.0
-
-# Dev / test
-pytest>=8
-pytest-django>=4.9
+whitenoise>=6.8

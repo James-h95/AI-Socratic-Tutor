@@ -29,9 +29,18 @@ if not SECRET_KEY:
         raise RuntimeError("DJANGO_SECRET_KEY must be set when DJANGO_DEBUG is false")
     SECRET_KEY = "dev-only-insecure-key"
 
-ALLOWED_HOSTS = [
-    h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()
-]
+def env_list(name: str, default: str = "") -> list[str]:
+    return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+
+
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+# Needed for POSTs to Django's own forms (e.g. /admin login) over HTTPS.
+# Example: https://your-app.up.railway.app
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+
+# The host's proxy terminates HTTPS and forwards plain HTTP to us; trust its
+# X-Forwarded-Proto header so Django knows the original request was HTTPS.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -45,6 +54,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves the built React app and admin static files (DECISIONS.md D9).
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -91,9 +102,25 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# The Vite build output. WhiteNoise serves its files at the site root
+# (/assets/..., /favicon.svg); tutor.views.spa_index serves index.html.
+FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
+WHITENOISE_ROOT = FRONTEND_DIST if FRONTEND_DIST.exists() else None
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- App config ---
 TUTOR_MODEL = os.environ.get("TUTOR_MODEL", "claude-sonnet-5-5")
 ASSESSOR_MODEL = os.environ.get("ASSESSOR_MODEL", "claude-haiku-5-5")
+TUTOR_EFFORT = os.environ.get("TUTOR_EFFORT", "low")  # low | medium | high
+TUTOR_MAX_TOKENS = int(os.environ.get("TUTOR_MAX_TOKENS", "2048"))
+LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "60"))
 TOPIC_FILE = REPO_ROOT / os.environ.get("TOPIC_FILE", "data/year8-science-cells.json")
+
+# Log our own app at INFO (e.g. per-reply timing) alongside uvicorn's output.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"tutor": {"handlers": ["console"], "level": "INFO"}},
+}

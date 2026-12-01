@@ -9,7 +9,7 @@ Format: date · decision · why · alternatives considered.
 **Decision.** The tutor (`TUTOR_MODEL`, Sonnet) streams plain prose only. After the reply finishes, a second call to `ASSESSOR_MODEL` (Haiku) returns the per-turn structured data using structured outputs (`output_config.format` / `messages.parse`). The result is sent to the browser as the `assessment` SSE event and persisted.
 
 **Why.**
-- Claude Sonnet 5.5 rejects forced `tool_choice` (`any` / `tool`) with a 400: *"tool_choice: type "tool" and "any" are not supported for this model."* Source: Claude docs, "Define tools → Forcing tool use" table, and the Claude Sonnet 5.5 migration guide (`platform.claude.com/docs/en/models/sonnet-5-5/migration-guide`). Proof script: `scripts/check_forced_tool_choice.py`. With only `tool_choice: auto` the tutor *may* skip the call, so requirement 4 ("every tutor turn returns structured data") would depend on the prompt being obeyed.
+- Claude Sonnet 5.5 rejects forced `tool_choice` (`any` / `tool`) with a 400: *"tool_choice: type "tool" and "any" are not supported for this model."* Source: Claude docs, "Define tools → Forcing tool use" table, and the Claude Sonnet 5.5 migration guide (`platform.claude.com/docs/en/models/sonnet-5-5/migration-guide`). Proof script: `scripts/check_forced_tool_choice.py`. **Verified 2026-12-01:** `claude-sonnet-5-5` rejected `any` and `tool` with that exact 400 and accepted `auto`; `claude-haiku-5-5` accepted all three. With only `tool_choice: auto` the tutor *may* skip the call, so requirement 4 ("every tutor turn returns structured data") would depend on the prompt being obeyed.
 - Separation keeps the streamed text clean (no JSON in the student's view), means the judge is not the same call as the teacher, and lets each prompt be tested independently.
 - James's position: the separate assessor stands **even if** forced tool calls were allowed. The docs point is supporting evidence, not the deciding reason.
 
@@ -105,3 +105,21 @@ The UI shows the accepted evidence quote for each secure outcome (on hover/expan
 **Decision.** The brief's intro says "ship two features of your own choosing"; Part 2 describes one feature plus the struggling-student fix. Plan M8 as **one main feature + one small feature**, both chosen from Valearnis findings. The M9 struggling-student fix is separate.
 
 **Why.** Covers both readings of the brief.
+
+---
+
+## 2026-12-01 · D11 · Streaming setup (M1)
+
+**Decision.**
+- `tutor/llm.py` is the only module that imports the Anthropic SDK. It yields `TextDelta` / `ReplyFinished` items and turns SDK exceptions into one `LLMError(kind, retryable)`. Tests replace `llm.stream_reply` with fakes.
+- Async Ninja view returns `StreamingHttpResponse` of SSE events (`token`* then `done`, or `error`) under uvicorn. Headers `Cache-Control: no-cache`, `X-Accel-Buffering: no`; no gzip middleware.
+- Tutor call: `output_config.effort = low` (env `TUTOR_EFFORT`), `max_tokens = 2048` (env `TUTOR_MAX_TOKENS`), SDK timeout 60 s with 2 automatic retries before the stream starts.
+- `stop_reason == "refusal"` becomes an `error` event with a calm message. The server-side fallback model is deferred to M6.
+- Frontend reads SSE from a `fetch` POST with its own small parser (`frontend/src/lib/sse.ts`) that handles events split across chunks.
+- Deploy: multi-stage `Dockerfile` (Node builds `frontend/dist`, Python serves it with WhiteNoise plus a catch-all `index.html` route). Host: Railway.
+
+**Measured locally (2026-12-01, Sonnet 5.5, effort low):** first word after 0.8–2.3 s; a ~100-word reply finishes in 2–4 s. Chunks arrive spread out over time, so nothing buffers the stream locally. Still to confirm on Railway (the go/no-go).
+
+**Why.** Low effort keeps the silent thinking pause short; the tutor's job is guided questions, not deep reasoning. The low `max_tokens` is a per-call cost cap for a public endpoint. One module owning the SDK makes failure handling (M6) and mocking (M7) one-place changes.
+
+**Alternatives.** Default effort (`high` on Sonnet 5.5): longer pause before the first word. `EventSource`: GET only, so the message would go in the URL. A separate frontend host: CORS plus another proxy that might buffer the stream.

@@ -140,9 +140,11 @@ Visual style inspired by Valearnis's look: a dark navy theme. **Never use Valear
 
 (Fill in as the project is set up: run backend, run frontend, run tests, run evals, deploy.)
 
-- Backend setup: `cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
+- Backend setup: `cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt` (runtime-only deps are in `requirements.txt`)
 - Run backend: `cd backend && .venv/bin/uvicorn config.asgi:application --reload --port 8000` (needs `.env` with `DJANGO_DEBUG=true` or a `DJANGO_SECRET_KEY`)
 - Run frontend: `cd frontend && npm run dev` (proxies `/api` → `localhost:8000`)
 - Backend tests: `cd backend && .venv/bin/pytest` (uses `config.settings_test`; no `.env` needed)
 - Frontend build / lint: `cd frontend && npm run build` / `npm run lint`
+- Production-like local run: `cd frontend && npm run build`, then run the backend; open http://localhost:8000
+- Deploy: Railway builds the root `Dockerfile` on push to `main` (env vars set in the Railway dashboard)
 - Forced tool_choice check (D1): `backend/.venv/bin/python scripts/check_forced_tool_choice.py`

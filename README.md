@@ -2,7 +2,7 @@
 
 A web app where a Year 8 student works through a science topic (Cells) with a Socratic AI tutor that guides with questions and never hands over the answer. Built for the Valearnis engineering take-home ([brief](docs/BRIEF.md)).
 
-> Status: **M0 scaffold**. The app currently only shows a backend health check.
+> Status: **M1 streaming spike**. A test page streams one tutor reply over SSE.
 
 ## Stack
 
@@ -32,7 +32,7 @@ cp .env.example .env   # then fill in ANTHROPIC_API_KEY
 Backend (port 8000):
 
 ```bash
-cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 ```
 
 ```bash
@@ -43,6 +43,12 @@ Frontend (port 5173, proxies `/api` to the backend):
 
 ```bash
 cd frontend && npm install && npm run dev
+```
+
+To run it like production (Django serves the built React app on :8000):
+
+```bash
+cd frontend && npm run build
 ```
 
 ## Tests
