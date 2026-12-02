@@ -132,7 +132,7 @@ def test_double_click_on_start_reuses_the_untouched_attempt(monkeypatch):
 
 def test_stars_show_on_the_session_list_and_the_summary(monkeypatch):
     session_id = completed_session(monkeypatch)
-    start(session_id, monkeypatch)
+    attempt_id = start(session_id, monkeypatch).json()["id"]
     monkeypatch.setattr(llm, "assess", FakeAssessor(judged(convinced=True, reason=REASON, feedback="Nice.")))
     monkeypatch.setattr(llm, "stream_reply", reply("What about a mushroom?"))
     teach(session_id, REASON)
@@ -144,8 +144,12 @@ def test_stars_show_on_the_session_list_and_the_summary(monkeypatch):
 
     assert items[0]["stars"] == 2
     assert summary["stars"] == 2
+    assert items[0]["rookie_available"] and summary["rookie_available"]
     assert summary["rookie_quote"] == REASON
     assert summary["rookie_misconception"] == "Only animals are made of cells"
+    resumed = get(f"/api/sessions/{session_id}/rookie")[0].json()
+    assert resumed["attempt"]["id"] == attempt_id
+    assert resumed["attempt"]["stage"] == "apply"
 
 
 def test_tutor_prompt_reflects_the_valearnis_findings():

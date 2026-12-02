@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getSummary, type ParentSummary } from '../lib/api'
 import { navigate } from '../lib/router'
 import { HttpError } from '../lib/sse'
+import { RookieButton } from './RookieOffer'
 import { StarRating } from './Stars'
 
 const LEVEL = {
@@ -50,7 +51,8 @@ export default function SummaryView({ sessionId }: { sessionId: string }) {
       </article>
       {summary && (
         <div className="report-actions">
-          <button className="btn" onClick={() => window.print()}>
+          {summary.rookie_available && <RookieButton sessionId={sessionId} stars={summary.stars} />}
+          <button className={summary.rookie_available ? 'btn secondary' : 'btn'} onClick={() => window.print()}>
             Print
           </button>
           <button className="btn secondary" onClick={() => navigate('/')}>

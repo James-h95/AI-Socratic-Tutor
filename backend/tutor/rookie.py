@@ -33,6 +33,10 @@ ROOKIE_START = "[The student has opened the Teach the Rookie challenge.]"
 MAX_CONTEXT_MESSAGES = 20
 
 
+def is_available(session: Session, subtopic: Subtopic) -> bool:
+    return session.status == Session.Status.COMPLETED and bool(subtopic.misconceptions)
+
+
 def pick_misconception(subtopic: Subtopic, assessments: list[OutcomeAssessment]) -> str:
     """Prefer a misconception this student actually showed in the session; else the subtopic's first."""
     for a in reversed(assessments):

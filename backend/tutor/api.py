@@ -181,6 +181,7 @@ class SessionListItem(Schema):
     secure_count: int
     outcome_count: int
     stars: int  # 0-3 (D19)
+    rookie_available: bool
     updated_at: datetime
 
 
@@ -204,6 +205,7 @@ async def list_sessions(request, student_id: uuid.UUID):
             "secure_count": len(secure_ids(statuses)),
             "outcome_count": len(statuses),
             "stars": rookie.session_stars(session, [a for a in attempts if a.session_id == session.id]).count,
+            "rookie_available": rookie.is_available(session, subtopic),
             "updated_at": session.updated_at,
         })
     return items
@@ -436,6 +438,7 @@ class SummaryOut(Schema):
     misconceptions: list[str]
     needed_bigger_hint: bool
     stars: int
+    rookie_available: bool
     rookie_misconception: str  # the mix-up the student corrected when teaching the Rookie, else ""
     rookie_quote: str  # their reason, in their own words
     text: SummaryTextOut | None  # None if the wording couldn't be written; the facts still show
@@ -452,7 +455,11 @@ async def get_summary(request, session_id: uuid.UUID):
         raise HttpError(409, "The session hasn't ended yet")
     attempts = [a async for a in session.rookie_attempts.all()]
     facts = session_facts(session, subtopic, history, assessments, attempts)
-    return {**asdict(facts), "text": await ensure_summary_text(session, facts)}
+    return {
+        **asdict(facts),
+        "rookie_available": rookie.is_available(session, subtopic),
+        "text": await ensure_summary_text(session, facts),
+    }
 
 
 async def _assess_then_reply(session, subtopic: Subtopic, history, assessments, student_message: Message):
@@ -609,7 +616,7 @@ async def get_rookie(request, session_id: uuid.UUID):
     session, subtopic, _, _ = await _load_session(session_id)
     attempts, current, history = await _load_rookie(session)
     return {
-        "available": session.status == Session.Status.COMPLETED and bool(subtopic.misconceptions),
+        "available": rookie.is_available(session, subtopic),
         "stars": _stars_payload(rookie.session_stars(session, attempts)),
         "attempt": {"id": current.id, "stage": current.stage, "messages": history} if current else None,
         "reply_in_progress": _reply_in_progress(session),

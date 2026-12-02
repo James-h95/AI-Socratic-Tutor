@@ -136,7 +136,7 @@ input {
 /* --- M4: end session, parent report card ------------------------------------ */
 .chat-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
 .btn.secondary { background: transparent; border: 2px solid var(--primary-2); }
-.done .actions, .report-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.done .actions, .report-actions, .session-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
 .report-page { max-width: 720px; margin: 0 auto; padding: 2rem 1rem; }
 .report {
@@ -166,7 +166,7 @@ input {
 .chip-note { font-weight: 600; color: var(--text-muted); }
 .session-list { margin-top: 2rem; }
 .session-list ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
-.session-item { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.25rem; }
+.session-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.25rem; }
 .session-meta { display: block; color: var(--text-muted); font-size: 0.9rem; }
 
 /* --- M8: Teach the Rookie and stars --------------------------------------------- */

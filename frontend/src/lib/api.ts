@@ -84,6 +84,7 @@ export type ParentSummary = {
   misconceptions: string[]
   needed_bigger_hint: boolean
   stars: number // 0-3
+  rookie_available: boolean
   rookie_misconception: string // the mix-up they corrected when teaching the Rookie, else ''
   rookie_quote: string // their reason, in their own words
   // null if the friendly wording couldn't be written; the facts still show
@@ -100,6 +101,7 @@ export type SessionListItem = {
   secure_count: number
   outcome_count: number
   stars: number // 0-3
+  rookie_available: boolean
   updated_at: string
 }
 

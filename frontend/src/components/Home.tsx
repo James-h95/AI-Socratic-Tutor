@@ -3,6 +3,7 @@ import { createSession, getTopic, listSessions, upsertStudent, type SessionListI
 import { navigate } from '../lib/router'
 import { loadStudent, newStudentId, saveStudent, type StoredStudent } from '../lib/student'
 import { timeAgo } from '../lib/time'
+import { RookieButton } from './RookieOffer'
 import { StarRating } from './Stars'
 
 // Step 1: ask for a first name (once per browser).
@@ -139,12 +140,15 @@ function SessionList({ sessions }: { sessions: SessionListItem[] }) {
                   {timeAgo(s.updated_at)}
                 </span>
               </div>
-              <button
-                className={active ? 'btn' : 'btn secondary'}
-                onClick={() => navigate(active ? `/session/${s.id}` : `/session/${s.id}/summary`)}
-              >
-                {active ? 'Continue' : 'See summary'}
-              </button>
+              <div className="session-actions">
+                {s.rookie_available && <RookieButton sessionId={s.id} stars={s.stars} />}
+                <button
+                  className={active ? 'btn' : 'btn secondary'}
+                  onClick={() => navigate(active ? `/session/${s.id}` : `/session/${s.id}/summary`)}
+                >
+                  {active ? 'Continue' : 'See summary'}
+                </button>
+              </div>
             </li>
           )
         })}

@@ -67,6 +67,7 @@ def test_summary_facts_come_from_the_data(monkeypatch):
     data = get(f"/api/sessions/{session_id}/summary")[0].json()
 
     assert data["status"] == "stopped" and data["student_name"] == "Sam"
+    assert data["rookie_available"] is False
     assert data["student_replies"] == 4
     assert data["minutes"] == 12
     assert [(o["id"], o["level"]) for o in data["outcomes"]] == [("LO1", "secure"), ("LO2", "not_yet")]
