@@ -12,6 +12,8 @@ import {
 import { navigate } from '../lib/router'
 import { HttpError, type SSEEvent } from '../lib/sse'
 import Composer from './Composer'
+import PatPortrait from './PatPortrait'
+import { patPose } from '../lib/patPose'
 import { StarsPanel, StarRating } from './Stars'
 
 // Teach the Rookie: an optional challenge after a completed session (D19).
@@ -51,7 +53,7 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
         }
       } catch (err) {
         if (err instanceof HttpError && err.status === 429) setTurnError('Give it a short break, then try again.')
-        else if (!(err instanceof HttpError && err.status === 409)) setTurnError('The Rookie got interrupted. Please try again.')
+        else if (!(err instanceof HttpError && err.status === 409)) setTurnError('Pat got interrupted. Please try again.')
       }
       setStreamingText(null)
       setPending(null)
@@ -112,6 +114,17 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
   const interrupted = !busy && !!attempt && (last?.role === 'rookie' ? last.status !== 'complete' : complete.at(-1)?.role === 'student')
   const studentsTurn = !busy && !done && complete.at(-1)?.role === 'rookie'
   const visible = messages.filter((m) => m.status === 'complete' || m === last)
+  const pose = patPose({
+    hasAttempt: !!attempt,
+    busy,
+    stage: attempt?.stage,
+    justEarned,
+    // Count the reply being sent too: it isn't saved until Pat has answered it.
+    studentReplies: complete.filter((m) => m.role === 'student').length + (pending ? 1 : 0),
+  })
+  // The portrait sits beside Pat's *current* line: the reply being written, else Pat's latest message.
+  const currentPatId =
+    streamingText !== null ? null : visible.filter((m) => m.role === 'rookie' && !(m.status === 'failed' && !m.content)).at(-1)?.id
 
   return (
     <main className="page session">
@@ -137,29 +150,42 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
         </div>
 
         {!attempt ? (
-          <div className="card intro">
-            <p>
-              The Rookie is a classmate who's got something mixed up. Can you set them straight? Explain it in your own words
-              to earn the other two stars. It's optional, and you can try as many times as you like.
-            </p>
-            <button className="btn" onClick={startAttempt}>
-              Meet the Rookie
-            </button>
+          <div className="pat-row">
+            <PatPortrait pose={pose} />
+            <div className="card intro">
+              <p>
+                Pat is a classmate who's got something mixed up. Can you set them straight? Explain it in your own words to
+                earn the other two stars. It's optional, and you can try as many times as you like.
+              </p>
+              <button className="btn" onClick={startAttempt}>
+                Meet the Rookie
+              </button>
+            </div>
           </div>
         ) : (
           <div className="messages" aria-live="polite">
-            {visible.map((m) => (
-              <Bubble key={m.id} message={m} />
-            ))}
+            {visible.map((m) =>
+              m.id === currentPatId ? (
+                <div className="pat-row" key={m.id}>
+                  <PatPortrait pose={pose} />
+                  <Bubble message={m} />
+                </div>
+              ) : (
+                <Bubble key={m.id} message={m} />
+              ),
+            )}
             {pending && (
               <div className="bubble student">
                 <p>{pending}</p>
               </div>
             )}
             {streamingText !== null && (
-              <div className="bubble rookie">
-                <span className="speaker">Rookie</span>
-                <p>{streamingText || <span className="thinking">Thinking…</span>}</p>
+              <div className="pat-row">
+                <PatPortrait pose={pose} />
+                <div className="bubble rookie">
+                  <span className="speaker">Pat</span>
+                  <p>{streamingText || <span className="thinking">Pat is thinking…</span>}</p>
+                </div>
               </div>
             )}
             <div ref={endRef} />
@@ -168,7 +194,7 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
 
         {(interrupted || turnError) && (
           <div className="notice" role="status">
-            <p>{turnError ?? 'The Rookie got interrupted.'}</p>
+            <p>{turnError ?? 'Pat got interrupted.'}</p>
             {interrupted && (
               <button className="btn" onClick={runRookieTurn}>
                 Retry
@@ -179,7 +205,7 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
 
         {done ? (
           <div className="card done">
-            <h2>The Rookie gets it now, thanks to you!</h2>
+            <h2>Pat gets it now, thanks to you!</h2>
             <div className="actions">
               <button className="btn" onClick={() => navigate(`/session/${sessionId}/summary`)}>
                 See parent summary
@@ -202,7 +228,7 @@ function Bubble({ message }: { message: RookieMessage }) {
   const isRookie = message.role === 'rookie'
   return (
     <div className={`bubble ${isRookie ? 'rookie' : 'student'} ${message.status !== 'complete' ? 'cut-off' : ''}`}>
-      {isRookie && <span className="speaker">Rookie</span>}
+      {isRookie && <span className="speaker">Pat</span>}
       <p>{message.content}</p>
     </div>
   )
