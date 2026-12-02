@@ -76,8 +76,8 @@ export const streamTutorTurn = (sessionId: string, signal?: AbortSignal) =>
   postSSE(`/api/sessions/${sessionId}/tutor-turn`, {}, signal)
 
 /** Send the student's reply: `assessment`, then `token` events, then `done` or `error`. */
-export const streamStudentMessage = (sessionId: string, clientId: string, content: string, signal?: AbortSignal) =>
-  postSSE(`/api/sessions/${sessionId}/messages`, { client_id: clientId, content }, signal)
+export const streamStudentMessage = (sessionId: string, clientId: string, content: string, pasted = false, signal?: AbortSignal) =>
+  postSSE(`/api/sessions/${sessionId}/messages`, { client_id: clientId, content, pasted }, signal)
 
 export const endSession = (sessionId: string) => postJSON<{ status: SessionData['status'] }>(`/api/sessions/${sessionId}/end`, {})
 
@@ -141,5 +141,5 @@ export const startRookieAttempt = (sessionId: string) =>
 export const streamRookieTurn = (sessionId: string) => postSSE(`/api/sessions/${sessionId}/rookie/turn`, {})
 
 /** Teach the Rookie: `star` (if one is earned), then `token` events, then `done` or `error`. */
-export const streamRookieMessage = (sessionId: string, clientId: string, content: string) =>
-  postSSE(`/api/sessions/${sessionId}/rookie/messages`, { client_id: clientId, content })
+export const streamRookieMessage = (sessionId: string, clientId: string, content: string, pasted = false) =>
+  postSSE(`/api/sessions/${sessionId}/rookie/messages`, { client_id: clientId, content, pasted })

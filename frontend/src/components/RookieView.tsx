@@ -77,9 +77,9 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
     }
   }
 
-  function teach(text: string) {
+  function teach(text: string, pasted: boolean) {
     setPending(text)
-    runTurn(() => streamRookieMessage(sessionId, crypto.randomUUID(), text))
+    runTurn(() => streamRookieMessage(sessionId, crypto.randomUUID(), text, pasted))
   }
 
   useEffect(() => {

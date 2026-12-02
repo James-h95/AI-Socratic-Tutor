@@ -63,6 +63,9 @@ class Message(models.Model):
     status = models.CharField(max_length=8, choices=Status.choices, default=Status.COMPLETE)
     # Set by the browser for student messages, so a retried send can't create a duplicate.
     client_id = models.UUIDField(null=True, blank=True)
+    # The browser saw a large chunk pasted into this message. Pasted text never counts
+    # as evidence of understanding (D24); the tutor asks for the student's own words.
+    pasted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -145,6 +148,7 @@ class RookieMessage(models.Model):
     content = models.TextField(blank=True)
     status = models.CharField(max_length=8, choices=Message.Status.choices, default=Message.Status.COMPLETE)
     client_id = models.UUIDField(null=True, blank=True)
+    pasted = models.BooleanField(default=False)  # as Message.pasted: never earns a star (D24)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -76,3 +76,20 @@ def test_context_is_capped_to_recent_messages():
     sent = "\n\n".join(m["content"] for m in messages)
     assert "m39" in sent and "m9" not in sent
     assert sum(m["content"].count("m") for m in messages[1:]) <= MAX_CONTEXT_MESSAGES
+
+
+def test_tutor_asks_for_a_reason_before_confirming_a_guess_and_uses_no_emoji():
+    """Struggling-student pass: "is it X?" got a bare "Yes…", and wrap-ups ended with ":D"."""
+    topic = topics.get_topic()
+    subtopic = topics.get_subtopic("basic-unit")
+    prompt = tutor_system_prompt(topic, subtopic, subtopic.outcomes[0], "Sam")
+
+    assert "don't answer yes or no yet: ask what makes them think so" in prompt
+    assert "Don't use emoji or emoticons" in prompt
+    assert '"^_^"' not in prompt  # the old "occasional smiley" allowance is gone
+
+
+def test_assessor_never_secures_a_guess_asked_as_a_question():
+    from tutor.assessor import ASSESSOR_SYSTEM
+
+    assert "a guess asked as a question" in ASSESSOR_SYSTEM

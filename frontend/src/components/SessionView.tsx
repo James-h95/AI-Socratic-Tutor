@@ -118,7 +118,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
 
   const runTutorTurn = useCallback(() => runTurn(() => streamTutorTurn(sessionId)), [runTurn, sessionId])
 
-  async function sendReply(text: string) {
+  async function sendReply(text: string, pasted: boolean) {
     choiceStarter.current = ''
     const clientId = crypto.randomUUID()
     const pendingId = -Date.now()
@@ -127,7 +127,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
     setSession((s) =>
       s ? { ...s, messages: [...s.messages, { id: pendingId, role: 'student', content: text, status: 'complete', created_at: '' }] } : s,
     )
-    const { saved, rateLimited } = await runTurn(() => streamStudentMessage(sessionId, clientId, text))
+    const { saved, rateLimited } = await runTurn(() => streamStudentMessage(sessionId, clientId, text, pasted))
     // If the message never reached the server, give the text back so it isn't lost.
     if (rateLimited || (saved && studentMessageCount(saved) === sentBefore)) {
       if (!saved) setSession((s) => s ? { ...s, messages: s.messages.filter((m) => m.id !== pendingId) } : s)
