@@ -14,6 +14,7 @@ import { navigate } from '../lib/router'
 import { HttpError, type SSEEvent } from '../lib/sse'
 import Composer from './Composer'
 import ProgressPanel from './ProgressPanel'
+import RookieOffer from './RookieOffer'
 
 export default function SessionView({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState<SessionData | null>(null)
@@ -223,6 +224,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
                 ? `You've got every goal in this topic. Great work, ${session.student_name}!`
                 : 'This session has ended.'}
             </h2>
+            {session.status === 'completed' && <RookieOffer sessionId={sessionId} />}
             <div className="actions">
               <button className="btn" onClick={() => navigate(`/session/${sessionId}/summary`)}>
                 See parent summary

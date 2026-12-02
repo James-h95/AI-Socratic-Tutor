@@ -168,3 +168,28 @@ input {
 .session-list ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
 .session-item { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.25rem; }
 .session-meta { display: block; color: var(--text-muted); font-size: 0.9rem; }
+
+/* --- M8: Teach the Rookie and stars --------------------------------------------- */
+.star-rating { display: inline-flex; gap: 0.1rem; vertical-align: middle; }
+.star-rating .star { color: var(--text-muted); }
+.star-rating .star.on { color: var(--accent); }
+.report .star-rating .star { color: var(--ink-muted); }
+.report .star-rating .star.on { color: var(--ink); }
+
+.star-steps { list-style: none; padding: 0; margin: 0 0 1rem; }
+.star-step { display: flex; gap: 0.6rem; margin-bottom: 1rem; font-size: 0.95rem; }
+.star-step > span:last-child { display: flex; flex-direction: column; gap: 0.2rem; }
+.star-icon { font-size: 1.3rem; line-height: 1.2; color: var(--text-muted); }
+.star-step.earned .star-icon { color: var(--accent); }
+.star-needs, .star-note { color: var(--text-muted); font-size: 0.85rem; }
+.star-feedback { font-size: 0.9rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .star-step.just-earned .star-icon { animation: secure-pop 0.9s ease-out 2; display: inline-block; }
+}
+
+/* The Rookie is a classmate, not the tutor: a different bubble colour and a name tag. */
+.bubble.rookie { background: var(--surface); border-top-left-radius: 4px; }
+.bubble .speaker { display: block; font-size: 0.8rem; font-weight: 700; color: var(--accent); margin-bottom: 0.2rem; }
+.rookie-offer { border-top: 1px solid var(--surface); margin: 0.5rem 0 1rem; padding-top: 1rem; }
+.rookie-offer .star-rating { font-size: 1.6rem; }
+.intro p { margin-top: 0; }

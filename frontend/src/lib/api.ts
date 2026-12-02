@@ -83,6 +83,9 @@ export type ParentSummary = {
   outcomes: OutcomeStatus[]
   misconceptions: string[]
   needed_bigger_hint: boolean
+  stars: number // 0-3
+  rookie_misconception: string // the mix-up they corrected when teaching the Rookie, else ''
+  rookie_quote: string // their reason, in their own words
   // null if the friendly wording couldn't be written; the facts still show
   text: { headline: string; went_well: string; to_practise: string; ask_them: string } | null
 }
@@ -96,7 +99,36 @@ export type SessionListItem = {
   status: SessionData['status']
   secure_count: number
   outcome_count: number
+  stars: number // 0-3
   updated_at: string
 }
 
 export const listSessions = (studentId: string) => call<SessionListItem[]>(`/api/students/${studentId}/sessions`)
+
+// --- Teach the Rookie (optional challenge after a completed session) ---
+
+export type Star = { earned: boolean; quote: string; feedback: string }
+export type Stars = { count: number; understand: Star; teach: Star; use: Star }
+export type RookieStage = 'convince' | 'apply' | 'done'
+export type RookieMessage = { id: number; role: 'rookie' | 'student'; content: string; status: ChatMessage['status'] }
+
+export type RookieData = {
+  available: boolean
+  stars: Stars // best across every attempt
+  attempt: { id: number; stage: RookieStage; messages: RookieMessage[] } | null
+  reply_in_progress: boolean
+}
+
+export type StarEvent = { star: 'teach' | 'use'; quote: string; feedback: string; stage: RookieStage; stars: Stars }
+
+export const getRookie = (sessionId: string) => call<RookieData>(`/api/sessions/${sessionId}/rookie`)
+
+export const startRookieAttempt = (sessionId: string) =>
+  postJSON<{ id: number; stage: RookieStage }>(`/api/sessions/${sessionId}/rookie/attempts`, {})
+
+/** The Rookie's next message (its opening, or a retry): `token` events, then `done` or `error`. */
+export const streamRookieTurn = (sessionId: string) => postSSE(`/api/sessions/${sessionId}/rookie/turn`, {})
+
+/** Teach the Rookie: `star` (if one is earned), then `token` events, then `done` or `error`. */
+export const streamRookieMessage = (sessionId: string, clientId: string, content: string) =>
+  postSSE(`/api/sessions/${sessionId}/rookie/messages`, { client_id: clientId, content })

@@ -25,12 +25,13 @@ Browser (React)  ──POST──▶  Django (async, uvicorn)  ──▶  Anthro
 - **The server picks the outcome** being worked on: the first one in the subtopic that isn't secure yet. Predictable and testable.
 - **"Secure" needs evidence.** The assessor must quote the student, and the server checks that the quote really appears in the student's messages, isn't just "yes/ok", and isn't an echo of the tutor. Otherwise it's downgraded to "partly". Once secure, an outcome stays secure for ending the session, but every assessment is kept so the parent summary can mention slips.
 - **"Never give the answer"** is enforced by the prompt and checked by evals. Checking each reply before sending it would mean buffering the whole reply and losing streaming.
-- **Stuck students:** after 3 wrong or "I don't know" answers in a row on the same outcome, the tutor is told to give a bigger, more concrete hint (still not the answer).
+- **Stuck students:** after 3 wrong or "I don't know" answers in a row on the same outcome, the tutor changes the task (asks how they got their answer, or splits it into one smaller step) instead of repeating the question. Asked for the answer, it offers one smaller question, never a worked solution.
 - **Parent summary: facts from data, words from the model.** Goals reached, the student's own words, time spent and mix-ups are computed in code; a cheap model only writes four short sentences around them, so the report can't invent anything. If that call fails, the facts still show.
 - **No login.** The browser generates an anonymous student ID; session IDs are random UUIDs. Known limit: a different browser or device counts as a new student.
 - **One tutor reply at a time per session.** A small lock on the session stops a refresh, a second tab or a double-click from starting two replies at once.
 - **12 tutor turns per minute per student by default.** Openings, replies, and retries count across sessions for the same browser identity. Change `STUDENT_TURNS_PER_MINUTE` to tune it. The app keeps the draft and waits for the server's `Retry-After` before allowing another send.
 - **Fallback and busy messages.** The tutor uses [Anthropic's default fallback routing](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback) for eligible refusals on the same stream. If Anthropic rate limits requests or is overloaded, the app tells the student to wait a moment and try again.
+- **Part 2 feature: Teach the Rookie + three stars.** After finishing a topic, students can (optionally) teach a confused classmate character who holds a common misconception. Stars are earned by understanding, not speed: ★ understand it (every goal secure), ★★ teach it (correct the Rookie with a reason), ★★★ use it (apply the idea to a new example). Retrying never loses a star, and each star shows the student's own words that earned it. A judge model plus the same evidence check decides each star; the Rookie only plays its part.
 - **Models are config.** `TUTOR_MODEL` / `ASSESSOR_MODEL` env vars; switching models needs no code change.
 
 ## Stack
@@ -93,6 +94,7 @@ From the repo root with `ANTHROPIC_API_KEY` set in `.env` or the environment:
 ```bash
 backend/.venv/bin/python evals/run.py
 backend/.venv/bin/python evals/run.py --case wrong-three-times
+backend/.venv/bin/python evals/run.py --case rookie-teach
 ```
 
-The six cases run through the same Django endpoints as the chat, using a temporary SQLite database. They cover the opening, “just tell me”, prompt injection, three wrong answers, off-topic replies, and an oversized paste. The configured models make real API calls. An assessor-model grading pass flags answer leakage, tone, and case-specific behaviour. The script prints the transcripts and flags for human review. Exit codes are `0` for all pass, `1` for behaviour failures, and `2` for run errors.
+The seven cases run through the same Django endpoints as the app, using a temporary SQLite database. Six cover the tutor: the opening, “just tell me”, prompt injection, three wrong answers, off-topic replies, and an oversized paste. One covers Teach the Rookie: a bare “you're wrong” must earn no star, a correct reason must earn the teach star, and the Rookie must never explain the science itself. The configured models make real API calls. An assessor-model grading pass flags answer leakage, tone, and case-specific behaviour. The script prints the transcripts and flags for human review. Exit codes are `0` for all pass, `1` for behaviour failures, and `2` for run errors.

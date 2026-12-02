@@ -105,3 +105,54 @@ class OutcomeAssessment(models.Model):
 
     class Meta:
         ordering = ["created_at", "id"]
+
+
+class RookieAttempt(models.Model):
+    """
+    One try at "Teach the Rookie": an optional challenge after a completed session.
+
+    The Rookie is a classmate who believes one of the subtopic's misconceptions.
+    Students can try again as often as they like; their stars are the best
+    across attempts, so a retry can never lose a star (D19).
+    """
+
+    class Stage(models.TextChoices):
+        CONVINCE = "convince"  # the Rookie still believes the misconception
+        APPLY = "apply"  # convinced; the Rookie asked about a new example
+        DONE = "done"  # the student applied the idea correctly
+
+    session = models.ForeignKey(Session, on_delete=models.CASCADE, related_name="rookie_attempts")
+    misconception = models.CharField(max_length=255)
+    stage = models.CharField(max_length=8, choices=Stage.choices, default=Stage.CONVINCE)
+    # The student's own words that earned each star, and one line on what they did well.
+    teach_quote = models.TextField(blank=True)
+    teach_feedback = models.TextField(blank=True)
+    use_quote = models.TextField(blank=True)
+    use_feedback = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+
+class RookieMessage(models.Model):
+    class Role(models.TextChoices):
+        ROOKIE = "rookie"
+        STUDENT = "student"
+
+    attempt = models.ForeignKey(RookieAttempt, on_delete=models.CASCADE, related_name="messages")
+    role = models.CharField(max_length=8, choices=Role.choices)
+    content = models.TextField(blank=True)
+    status = models.CharField(max_length=8, choices=Message.Status.choices, default=Message.Status.COMPLETE)
+    client_id = models.UUIDField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["attempt", "client_id"],
+                condition=models.Q(client_id__isnull=False),
+                name="unique_client_id_per_rookie_attempt",
+            ),
+        ]

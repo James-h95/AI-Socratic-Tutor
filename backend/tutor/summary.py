@@ -15,8 +15,9 @@ from django.utils import timezone
 from pydantic import BaseModel, Field
 
 from . import llm
-from .models import Message, OutcomeAssessment, Session
+from .models import Message, OutcomeAssessment, RookieAttempt, Session
 from .progress import MISSES_BEFORE_BIGGER_HINT, outcome_statuses
+from .rookie import session_stars
 from .topics import Subtopic
 
 logger = logging.getLogger(__name__)
@@ -41,13 +42,25 @@ class SessionFacts:
     outcomes: list[OutcomeFact]
     misconceptions: list[str]  # came up at some point (may have been corrected later)
     needed_bigger_hint: bool
+    stars: int  # 0-3: understand it, teach it, use it (D19)
+    rookie_misconception: str  # the mix-up they corrected when teaching the Rookie, else ""
+    rookie_quote: str  # their reason, in their own words
 
 
-def session_facts(session: Session, subtopic: Subtopic, history: list[Message], assessments: list[OutcomeAssessment]) -> SessionFacts:
+def session_facts(
+    session: Session,
+    subtopic: Subtopic,
+    history: list[Message],
+    assessments: list[OutcomeAssessment],
+    rookie_attempts: list[RookieAttempt] = (),
+) -> SessionFacts:
     complete = [m for m in history if m.status == Message.Status.COMPLETE]
     minutes = 0
     if complete:
         minutes = max(1, round((complete[-1].created_at - complete[0].created_at).total_seconds() / 60))
+
+    stars = session_stars(session, list(rookie_attempts))
+    taught = next((a for a in reversed(rookie_attempts) if a.teach_quote), None)
 
     misconceptions: list[str] = []
     for a in assessments:
@@ -65,6 +78,9 @@ def session_facts(session: Session, subtopic: Subtopic, history: list[Message], 
         outcomes=[OutcomeFact(s.outcome_id, s.text, s.level, s.evidence) for s in outcome_statuses(subtopic, assessments)],
         misconceptions=misconceptions,
         needed_bigger_hint=_max_misses_in_a_row(assessments) >= MISSES_BEFORE_BIGGER_HINT,
+        stars=stars.count,
+        rookie_misconception=taught.misconception if taught else "",
+        rookie_quote=stars.teach.quote,
     )
 
 
@@ -95,6 +111,7 @@ The parent should be able to read it in about 30 seconds.
 - "Understood" means the student explained it in their own words; "partly" means some of it; "not yet" means not yet shown.
 - If the session ended early, say so neutrally. If something came up that they mixed up, mention it kindly as something to revisit.
 - Talk about the student by first name.
+- If they taught the Rookie (a classmate character holding a common mix-up), you may mention it as a highlight: explaining an idea to someone else shows real understanding.
 - Each field is ONE short sentence of at most 25 words.
 - The student's own words are already shown next to each goal, so don't repeat or paraphrase their quote; say what it shows about their understanding instead.
 """

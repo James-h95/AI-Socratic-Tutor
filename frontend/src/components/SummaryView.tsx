@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getSummary, type ParentSummary } from '../lib/api'
 import { navigate } from '../lib/router'
 import { HttpError } from '../lib/sse'
+import { StarRating } from './Stars'
 
 const LEVEL = {
   secure: { mark: '✓', label: 'Understood' },
@@ -73,6 +74,12 @@ function ReportCard({ summary: s }: { summary: ParentSummary }) {
         <p className="report-meta">
           {date} · {s.minutes} min · {s.student_replies} {s.student_replies === 1 ? 'reply' : 'replies'} ·{' '}
           {s.status === 'completed' ? 'Finished every goal' : 'Ended early'}
+          {s.status === 'completed' && (
+            <>
+              {' · '}
+              <StarRating count={s.stars} />
+            </>
+          )}
         </p>
       </header>
 
@@ -92,6 +99,15 @@ function ReportCard({ summary: s }: { summary: ParentSummary }) {
           </li>
         ))}
       </ul>
+
+      {s.rookie_quote && (
+        <>
+          <h2>Taught a classmate</h2>
+          <p>
+            They corrected the mix-up “{s.rookie_misconception}”, explaining: <em>“{shorten(s.rookie_quote)}”</em>
+          </p>
+        </>
+      )}
 
       {s.text ? (
         <>

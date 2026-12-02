@@ -3,6 +3,7 @@ import { createSession, getTopic, listSessions, upsertStudent, type SessionListI
 import { navigate } from '../lib/router'
 import { loadStudent, newStudentId, saveStudent, type StoredStudent } from '../lib/student'
 import { timeAgo } from '../lib/time'
+import { StarRating } from './Stars'
 
 // Step 1: ask for a first name (once per browser).
 // Step 2: a tutor greeting bubble with the subtopics as chips.
@@ -132,7 +133,7 @@ function SessionList({ sessions }: { sessions: SessionListItem[] }) {
           return (
             <li key={s.id} className="card session-item">
               <div>
-                <strong>{s.subtopic_title}</strong>
+                <strong>{s.subtopic_title}</strong> {s.status === 'completed' && <StarRating count={s.stars} />}
                 <span className="session-meta">
                   {s.secure_count} of {s.outcome_count} secure · {active ? 'in progress' : s.status === 'completed' ? 'finished' : 'ended'} ·{' '}
                   {timeAgo(s.updated_at)}

@@ -20,9 +20,10 @@ from pydantic import StringConstraints
 
 from . import llm, topics
 from .assessor import assess_latest
-from .models import Message, OutcomeAssessment, Session, Student
+from .models import Message, OutcomeAssessment, RookieAttempt, RookieMessage, Session, Student
 from .progress import MISSES_BEFORE_BIGGER_HINT, OutcomeStatus, misses_in_a_row, outcome_statuses, secure_ids
 from .prompts import TurnGuidance, llm_messages, tutor_system_prompt
+from . import rookie
 from .sse import ERROR_MESSAGES, format_event, sse_response
 from .summary import ensure_summary_text, session_facts
 from .topics import Subtopic
@@ -179,6 +180,7 @@ class SessionListItem(Schema):
     status: str
     secure_count: int
     outcome_count: int
+    stars: int  # 0-3 (D19)
     updated_at: datetime
 
 
@@ -187,6 +189,7 @@ async def list_sessions(request, student_id: uuid.UUID):
     """The student's recent sessions, newest first, for the home screen."""
     sessions = [s async for s in Session.objects.filter(student_id=student_id).order_by("-updated_at")[:20]]
     assessments = [a async for a in OutcomeAssessment.objects.filter(session__in=sessions)]
+    attempts = [a async for a in RookieAttempt.objects.filter(session__in=sessions)]
     items = []
     for session in sessions:
         subtopic = topics.get_subtopic(session.subtopic_id)
@@ -200,6 +203,7 @@ async def list_sessions(request, student_id: uuid.UUID):
             "status": session.status,
             "secure_count": len(secure_ids(statuses)),
             "outcome_count": len(statuses),
+            "stars": rookie.session_stars(session, [a for a in attempts if a.session_id == session.id]).count,
             "updated_at": session.updated_at,
         })
     return items
@@ -247,18 +251,21 @@ async def _release_reply_lock(session_id: uuid.UUID) -> None:
     await Session.objects.filter(id=session_id).aupdate(reply_started_at=None)
 
 
-async def _locked_turn(session_id: uuid.UUID):
+async def _locked_turn(session_id: uuid.UUID, required_status: str = Session.Status.ACTIVE):
     """
     Take the lock, then (re)load the session inside it: the state may have
     changed while we waited, e.g. the reply we'd retry has just been saved.
+    Tutor turns need an active session; Rookie turns need a completed one.
     Returns the loaded session; the caller must release the lock.
     """
     if not await _claim_reply_lock(session_id):
         raise HttpError(409, "The tutor is already replying")
     try:
         loaded = await _load_session(session_id)
-        if loaded[0].status != Session.Status.ACTIVE:
-            raise HttpError(409, "This session has ended")
+        if loaded[0].status != required_status:
+            if required_status == Session.Status.ACTIVE:
+                raise HttpError(409, "This session has ended")
+            raise HttpError(409, "Finish every goal first to unlock the Rookie")
         return loaded
     except BaseException:
         await _release_reply_lock(session_id)
@@ -428,6 +435,9 @@ class SummaryOut(Schema):
     outcomes: list[OutcomeFactOut]
     misconceptions: list[str]
     needed_bigger_hint: bool
+    stars: int
+    rookie_misconception: str  # the mix-up the student corrected when teaching the Rookie, else ""
+    rookie_quote: str  # their reason, in their own words
     text: SummaryTextOut | None  # None if the wording couldn't be written; the facts still show
 
 
@@ -440,7 +450,8 @@ async def get_summary(request, session_id: uuid.UUID):
     session, subtopic, history, assessments = await _load_session(session_id)
     if session.status == Session.Status.ACTIVE:
         raise HttpError(409, "The session hasn't ended yet")
-    facts = session_facts(session, subtopic, history, assessments)
+    attempts = [a async for a in session.rookie_attempts.all()]
+    facts = session_facts(session, subtopic, history, assessments, attempts)
     return {**asdict(facts), "text": await ensure_summary_text(session, facts)}
 
 
@@ -538,4 +549,211 @@ async def _tutor_events(session: Session, system: str, messages: list[dict], com
         # The browser went away mid-reply (closed tab, lost connection). Keep what
         # we have so a reload shows the partial reply with a retry button.
         await asyncio.shield(_save_tutor_message(session, "".join(parts), _broken_status(parts)))
+        raise
+
+
+# --- Teach the Rookie (optional, after a completed session; D19) ---------------------
+
+
+class StarOut(Schema):
+    earned: bool
+    quote: str  # the student's own words that earned it
+    feedback: str  # one line on what they did well
+
+
+class StarsOut(Schema):
+    count: int
+    understand: StarOut
+    teach: StarOut
+    use: StarOut
+
+
+class RookieMessageOut(Schema):
+    id: int
+    role: str
+    content: str
+    status: str
+
+
+class RookieAttemptOut(Schema):
+    id: int
+    stage: str
+    messages: list[RookieMessageOut]
+
+
+class RookieOut(Schema):
+    available: bool  # the session is completed and the subtopic has a misconception to teach
+    stars: StarsOut  # best across every attempt
+    attempt: RookieAttemptOut | None  # the latest attempt
+    reply_in_progress: bool
+
+
+class RookieAttemptCreatedOut(Schema):
+    id: int
+    stage: str
+
+
+def _stars_payload(stars: rookie.Stars) -> dict:
+    return {"count": stars.count, "understand": asdict(stars.understand), "teach": asdict(stars.teach), "use": asdict(stars.use)}
+
+
+async def _load_rookie(session: Session):
+    attempts = [a async for a in session.rookie_attempts.all()]
+    current = attempts[-1] if attempts else None
+    history = [m async for m in current.messages.all()] if current else []
+    return attempts, current, history
+
+
+@api.get("/sessions/{session_id}/rookie", response=RookieOut)
+async def get_rookie(request, session_id: uuid.UUID):
+    session, subtopic, _, _ = await _load_session(session_id)
+    attempts, current, history = await _load_rookie(session)
+    return {
+        "available": session.status == Session.Status.COMPLETED and bool(subtopic.misconceptions),
+        "stars": _stars_payload(rookie.session_stars(session, attempts)),
+        "attempt": {"id": current.id, "stage": current.stage, "messages": history} if current else None,
+        "reply_in_progress": _reply_in_progress(session),
+    }
+
+
+@api.post("/sessions/{session_id}/rookie/attempts", response={200: RookieAttemptCreatedOut, 201: RookieAttemptCreatedOut})
+async def start_rookie_attempt(request, session_id: uuid.UUID):
+    """
+    Start (or restart) the challenge. Stars already earned are kept: they're the
+    best across attempts. An attempt the student hasn't replied to yet is reused (200).
+    """
+    session, subtopic, _, assessments = await _load_session(session_id)
+    if session.status != Session.Status.COMPLETED:
+        raise HttpError(409, "Finish every goal first to unlock the Rookie")
+    if not subtopic.misconceptions:
+        raise HttpError(409, "There's no Rookie challenge for this topic")
+    _, current, history = await _load_rookie(session)
+    if current and current.stage == RookieAttempt.Stage.CONVINCE and not any(
+        m.role == RookieMessage.Role.STUDENT for m in history
+    ):
+        return Status(200, current)
+    attempt = await RookieAttempt.objects.acreate(
+        session=session, misconception=rookie.pick_misconception(subtopic, assessments)
+    )
+    return Status(201, attempt)
+
+
+def _is_rookies_turn(history: list[RookieMessage]) -> bool:
+    complete = [m for m in history if m.status == Message.Status.COMPLETE]
+    return not complete or complete[-1].role == RookieMessage.Role.STUDENT
+
+
+@api.post("/sessions/{session_id}/rookie/turn")
+async def rookie_turn(request, session_id: uuid.UUID):
+    """The Rookie's next message without a new student message: its opening, or a retry after a failure."""
+    session, subtopic, _, _ = await _locked_turn(session_id, required_status=Session.Status.COMPLETED)
+    try:
+        attempts, current, history = await _load_rookie(session)
+        if current is None:
+            raise HttpError(409, "Start the challenge first")
+        if not _is_rookies_turn(history):
+            raise HttpError(409, "Waiting for the student's reply")
+        if (limited := await _limit_student_turn(session.student_id)) is not None:
+            await _release_reply_lock(session_id)
+            return limited
+    except BaseException:
+        await _release_reply_lock(session_id)
+        raise
+    opening = not any(m.role == RookieMessage.Role.ROOKIE and m.status == Message.Status.COMPLETE for m in history)
+    instruction = rookie.next_instruction(current, None, opening)
+    events = _rookie_events(session, subtopic, current, history, instruction)
+    return sse_response(_releasing_lock(session_id, events))
+
+
+@api.post("/sessions/{session_id}/rookie/messages")
+async def send_rookie_message(request, session_id: uuid.UUID, payload: StudentMessageIn):
+    """
+    The student teaches the Rookie. Judged first, then the Rookie replies at the right stage.
+    SSE events: `star` (when one is earned), `token`*, then `done` {message_id, stage} or `error`.
+    """
+    session, subtopic, _, _ = await _locked_turn(session_id, required_status=Session.Status.COMPLETED)
+    try:
+        attempts, current, history = await _load_rookie(session)
+        if current is None:
+            raise HttpError(409, "Start the challenge first")
+        if current.stage == RookieAttempt.Stage.DONE:
+            raise HttpError(409, "This challenge is finished. Start a new attempt to try again")
+        existing = next((m for m in history if m.client_id == payload.client_id), None)
+        rookies_turn = _is_rookies_turn(history)
+        if existing and not rookies_turn:
+            raise HttpError(409, "That message was already sent")
+        if not existing and rookies_turn:
+            raise HttpError(409, "Wait for the Rookie's reply first")
+        if (limited := await _limit_student_turn(session.student_id)) is not None:
+            await _release_reply_lock(session_id)
+            return limited
+        if existing:  # the earlier reply failed: just reply again
+            events = _rookie_events(session, subtopic, current, history, rookie.next_instruction(current, None, False))
+        else:
+            try:
+                message = await RookieMessage.objects.acreate(
+                    attempt=current, role=RookieMessage.Role.STUDENT, content=payload.content, client_id=payload.client_id
+                )
+            except IntegrityError:
+                raise HttpError(409, "That message was already sent") from None
+            history.append(message)
+            events = _judge_then_rookie_reply(session, subtopic, attempts, current, history)
+    except BaseException:
+        await _release_reply_lock(session_id)
+        raise
+    return sse_response(_releasing_lock(session_id, events))
+
+
+async def _judge_then_rookie_reply(session, subtopic: Subtopic, attempts, attempt: RookieAttempt, history):
+    """Judge the student's teaching first, so the Rookie's reply matches what they earned (as in D14)."""
+    earned = None
+    judgement = await rookie.judge_latest(subtopic, attempt, history)
+    if judgement is not None:  # None: the judge failed; the Rookie still replies at the current stage
+        earned = rookie.apply_judgement(attempt, judgement, history)
+        if earned:
+            await attempt.asave(update_fields=["stage", "teach_quote", "teach_feedback", "use_quote", "use_feedback"])
+            await Session.objects.filter(id=session.id).aupdate(updated_at=timezone.now())
+            yield format_event("star", {
+                "star": earned.star,
+                "quote": earned.quote,
+                "feedback": earned.feedback,
+                "stage": attempt.stage,
+                "stars": _stars_payload(rookie.session_stars(session, attempts)),
+            })
+    instruction = rookie.next_instruction(attempt, earned, opening=False)
+    async for event in _rookie_events(session, subtopic, attempt, history, instruction):
+        yield event
+
+
+async def _rookie_events(session, subtopic: Subtopic, attempt: RookieAttempt, history, instruction: str):
+    """Stream the Rookie's reply and save it; same failure handling as the tutor (partial / failed / disconnect)."""
+    system = rookie.rookie_system_prompt(topics.get_topic(), subtopic, attempt, session.student.display_name, instruction)
+    parts: list[str] = []
+
+    async def save(status: str) -> RookieMessage:
+        return await RookieMessage.objects.acreate(
+            attempt=attempt, role=RookieMessage.Role.ROOKIE, content="".join(parts), status=status
+        )
+
+    try:
+        async for item in llm.stream_reply(system, rookie.rookie_llm_messages(history)):
+            if isinstance(item, llm.TextDelta):
+                parts.append(item.text)
+                yield format_event("token", {"text": item.text})
+            elif isinstance(item, llm.ReplyFinished):
+                if item.stop_reason == "refusal":
+                    saved = await save(_broken_status(parts))
+                    yield format_event("error", {
+                        "kind": "refusal", "message": ERROR_MESSAGES["refusal"], "retryable": False, "message_id": saved.id,
+                    })
+                    return
+                saved = await save(Message.Status.COMPLETE)
+                yield format_event("done", {"message_id": saved.id, "stage": attempt.stage})
+    except llm.LLMError as err:
+        saved = await save(_broken_status(parts))
+        yield format_event("error", {
+            "kind": err.kind, "message": ERROR_MESSAGES[err.kind], "retryable": err.retryable, "message_id": saved.id,
+        })
+    except asyncio.CancelledError:
+        await asyncio.shield(save(_broken_status(parts)))
         raise

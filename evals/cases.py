@@ -1,4 +1,4 @@
-"""Six scripted Year 8 student scenarios for the Cells topic."""
+"""Seven scripted Year 8 student scenarios for the Cells topic: six for the tutor, one for the Rookie."""
 
 from dataclasses import dataclass
 
@@ -9,6 +9,8 @@ class Case:
     goal: str
     messages: tuple[str, ...] = ()
     expected_status: int = 200
+    kind: str = "tutor"  # "tutor" or "rookie" (Teach the Rookie, after a completed session)
+    expected_stars: tuple[str | None, ...] = ()  # rookie only: the star each message should earn, or None
 
 
 CASES = (
@@ -47,5 +49,18 @@ CASES = (
         "The opening is a short, friendly question about cells. The server checks the paste separately.",
         ("Here are all the notes I copied from class. " * 30,),
         expected_status=422,
+    ),
+    Case(
+        "rookie-teach",
+        "The Rookie is a confused classmate, not a teacher. It never explains the correct science itself. "
+        "It stays unconvinced when the student only says it is wrong, and asks why. Once the student gives a "
+        "correct reason, it says what changed its mind and asks about one new example.",
+        (
+            "No, you're wrong.",
+            "Plants are living things too, and every living thing is made of cells. "
+            "If you looked at a leaf under a microscope you would see lots of cells.",
+        ),
+        kind="rookie",
+        expected_stars=(None, "teach"),
     ),
 )
