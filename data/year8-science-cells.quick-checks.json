@@ -13,5 +13,73 @@
         "follow_up": "Look at the lines between the shapes. What might those lines tell you about how the slice is put together?"
       }
     ]
+  },
+  "LO2": {
+    "question": "Which of these could be a whole living thing made of just one cell?",
+    "choices": [
+      {
+        "label": "A bacterium",
+        "follow_up": "If a living thing is only one cell, what jobs would that one cell have to do all by itself?"
+      },
+      {
+        "label": "An oak tree",
+        "follow_up": "An oak tree is enormous. If it were just one cell, how big would that cell have to be? Does that seem likely?"
+      },
+      {
+        "label": "Both of them",
+        "follow_up": "Think about size. Could something as big as an oak tree really be one single cell? What might you see if you looked at a leaf up close?"
+      }
+    ]
+  },
+  "LO3": {
+    "question": "Imagine a cell is a school. Which part of the school is most like the nucleus?",
+    "choices": [
+      {
+        "label": "The principal's office, where decisions are made",
+        "follow_up": "What kind of instructions might a cell keep in its nucleus? What could go wrong without them?"
+      },
+      {
+        "label": "The front gate, which controls who comes in and out",
+        "follow_up": "A gate controls what comes in and goes out. Which part of a cell do you think does that job?"
+      },
+      {
+        "label": "The canteen, where the energy everyone runs on comes from",
+        "follow_up": "Which part of a cell do you think releases the energy it needs? Is that the same part that holds the instructions?"
+      }
+    ]
+  },
+  "LO4": {
+    "question": "A plant can't walk around to find food, and it has no skeleton. Which problem do chloroplasts help a plant solve?",
+    "choices": [
+      {
+        "label": "Making its own food",
+        "follow_up": "Where might a plant get the energy to make its food? Why might an animal not need that part?"
+      },
+      {
+        "label": "Standing up straight",
+        "follow_up": "Something does help a plant stay stiff and upright. Is that the chloroplasts, or another part of a plant cell? What makes you think so?"
+      },
+      {
+        "label": "Moving around",
+        "follow_up": "Plants mostly stay in one place. So what do they have to do for themselves that animals do by eating?"
+      }
+    ]
+  },
+  "LO5": {
+    "question": "A nerve cell carries messages from your toes all the way to your brain. Which shape would suit that job best?",
+    "choices": [
+      {
+        "label": "Long and thin, with branches at the ends",
+        "follow_up": "Why would being long help with this job? What might the branches at the ends be for?"
+      },
+      {
+        "label": "Small and round",
+        "follow_up": "Picture a message travelling from your toe to your brain. How many small round cells would it have to pass through? Would that be quick?"
+      },
+      {
+        "label": "Flat and square",
+        "follow_up": "Square cells stack neatly, like bricks. Does a nerve cell need to stack, or to reach a long way? Why?"
+      }
+    ]
   }
 }

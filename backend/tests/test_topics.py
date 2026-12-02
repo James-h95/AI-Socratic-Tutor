@@ -51,3 +51,29 @@ def test_target_outcome_is_first_not_secure():
     assert topics.target_outcome(subtopic, {"LO1"}).id == "LO2"
     assert topics.target_outcome(subtopic, {"LO2"}).id == "LO1"
     assert topics.target_outcome(subtopic, {"LO1", "LO2"}) is None
+
+
+def test_every_cells_outcome_has_a_quick_check_with_question_follow_ups():
+    for subtopic in topics.get_topic().subtopics:
+        for outcome in subtopic.outcomes:
+            check = topics.get_quick_check(outcome.id)
+            assert check is not None, outcome.id
+            assert len(check.choices) >= 2
+            # Follow-ups guide with a question; they never just state the answer.
+            assert all(choice.follow_up.rstrip().endswith("?") for choice in check.choices), outcome.id
+
+
+def test_quick_checks_for_any_topic_need_no_picture(topic_file, tmp_path):
+    topic = tmp_path / "forces.json"
+    topic.write_text(FIXTURE.read_text())
+    (tmp_path / "forces.quick-checks.json").write_text(json.dumps({
+        "F1": {"question": "Which is a force?", "choices": [
+            {"label": "A push", "follow_up": "What does a push change?"},
+            {"label": "A colour", "follow_up": "Can a colour make something move?", "view": "rainbow"},
+        ]},
+    }))
+    topic_file(topic)
+
+    check = topics.get_quick_check("F1")
+
+    assert [c.view for c in check.choices] == [None, "rainbow"]  # unknown hints are allowed; the UI ignores them

@@ -10,7 +10,7 @@ export type OutcomeStatus = { id: string; text: string; level: Level; evidence: 
 
 export type QuickCheckData = {
   question: string
-  choices: { label: string; view: 'smooth' | 'pattern'; follow_up: string }[]
+  choices: { label: string; follow_up: string; view?: string | null }[] // view: optional picture hint
 }
 
 export type ChatMessage = {
@@ -28,7 +28,8 @@ export type SessionData = {
   subtopic_id: string
   subtopic_title: string
   focus_outcome_id: string | null
-  quick_check: QuickCheckData | null
+  quick_check: QuickCheckData | null // optional tap-to-choose exercise for the current goal
+  quick_check_suggested: boolean // missed 3 times in a row: open it for the student
   reply_in_progress: boolean // the tutor is replying right now (e.g. this page was reloaded mid-reply)
   outcomes: OutcomeStatus[]
   messages: ChatMessage[]

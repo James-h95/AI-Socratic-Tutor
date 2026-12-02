@@ -218,7 +218,15 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
           </div>
         )}
 
-        {studentsTurn && !interrupted && session.quick_check && <QuickCheck check={session.quick_check} />}
+        {studentsTurn && !interrupted && session.quick_check && (
+          <QuickCheck
+            // A fresh card each turn and each goal; opened for the student when they're stuck.
+            key={`${session.focus_outcome_id}-${session.messages.length}-${session.quick_check_suggested}`}
+            check={session.quick_check}
+            suggested={session.quick_check_suggested}
+            onExplain={(label) => setRestoreDraft((prev) => ({ text: `I picked "${label}" because `, n: (prev?.n ?? 0) + 1 }))}
+          />
+        )}
 
         {!active ? (
           <div className="card done">

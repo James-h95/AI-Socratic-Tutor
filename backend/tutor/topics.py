@@ -8,7 +8,6 @@ Nothing else in the app hard-codes the topic: any JSON file of the same shape
 import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
 
 from django.conf import settings
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
@@ -48,11 +47,15 @@ class Topic(BaseModel):
 
 class QuickCheckChoice(BaseModel):
     label: str
-    view: Literal["smooth", "pattern"]
-    follow_up: str
+    follow_up: str  # a guiding question shown after the student picks this option (never the answer)
+    # Optional picture hint for the frontend (e.g. "smooth", "pattern"). Free-form so any
+    # topic's file validates; the UI only draws views it knows and ignores the rest.
+    view: str | None = None
 
 
 class QuickCheck(BaseModel):
+    """An optional tap-to-choose exercise for one outcome, authored in a companion file next to the topic."""
+
     question: str
     choices: list[QuickCheckChoice] = Field(min_length=2)
 

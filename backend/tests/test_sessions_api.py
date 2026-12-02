@@ -141,3 +141,18 @@ def test_final_refusal_discards_partial_text(monkeypatch):
 
     assert parse_sse(body)[-1][1]["kind"] == "refusal"
     assert Message.objects.filter(session_id=session_id, status="failed", content="").exists()
+
+
+def test_quick_check_is_offered_for_the_current_goal_but_not_opened(monkeypatch):
+    session_id = make_session("structures")
+
+    data = get(f"/api/sessions/{session_id}")[0].json()
+
+    assert data["quick_check"]["question"].startswith("Imagine a cell is a school")  # LO3
+    assert data["quick_check_suggested"] is False
+
+
+def test_no_quick_check_once_the_session_has_ended():
+    session_id = make_session()
+    post(f"/api/sessions/{session_id}/end")
+    assert get(f"/api/sessions/{session_id}")[0].json()["quick_check"] is None

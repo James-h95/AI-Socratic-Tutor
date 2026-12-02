@@ -141,7 +141,8 @@ class SessionOut(Schema):
     subtopic_id: str
     subtopic_title: str
     focus_outcome_id: str | None
-    quick_check: topics.QuickCheck | None
+    quick_check: topics.QuickCheck | None  # optional tap-to-choose exercise for the current goal, if one is authored
+    quick_check_suggested: bool  # the student has missed 3 times in a row: open it for them
     reply_in_progress: bool  # the tutor is replying right now (e.g. the page was reloaded mid-reply)
     outcomes: list[OutcomeStatusOut]
     messages: list[MessageOut]
@@ -290,9 +291,11 @@ async def get_session(request, session_id: uuid.UUID):
     session, subtopic, history, assessments = await _load_session(session_id)
     statuses = outcome_statuses(subtopic, assessments)
     focus = topics.target_outcome(subtopic, secure_ids(statuses))
-    quick_check = None
-    if session.status == Session.Status.ACTIVE and focus and needs_bigger_hint(assessments, focus.id):
-        quick_check = topics.get_quick_check(focus.id)
+    # Always available for the current goal (students can choose to tap instead of type);
+    # suggested, i.e. opened for them, after 3 misses in a row.
+    active = session.status == Session.Status.ACTIVE and focus is not None
+    quick_check = topics.get_quick_check(focus.id) if active else None
+    suggested = bool(quick_check) and needs_bigger_hint(assessments, focus.id)
     return {
         "id": session.id,
         "status": session.status,
@@ -301,6 +304,7 @@ async def get_session(request, session_id: uuid.UUID):
         "subtopic_title": subtopic.title,
         "focus_outcome_id": focus.id if focus else None,
         "quick_check": quick_check,
+        "quick_check_suggested": suggested,
         "reply_in_progress": _reply_in_progress(session),
         "outcomes": _outcomes_payload(statuses),
         "messages": history,

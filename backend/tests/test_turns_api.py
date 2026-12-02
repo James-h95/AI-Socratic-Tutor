@@ -98,12 +98,14 @@ def test_third_miss_in_a_row_asks_for_a_bigger_hint(monkeypatch):
         monkeypatch.setattr(llm, "stream_reply", tutor)
         send(session_id, text)
         systems.append(tutor.calls[0][0])
-        quick_checks.append(get(f"/api/sessions/{session_id}")[0].json()["quick_check"])
+        quick_checks.append(get(f"/api/sessions/{session_id}")[0].json())
 
     hinted = ["Give one concrete next step" in s for s in systems]
     assert hinted == [False, False, True, False, False]  # 3rd miss triggers; a correct answer resets
-    assert [bool(check) for check in quick_checks] == hinted
-    assert [choice["view"] for choice in quick_checks[2]["choices"]] == ["smooth", "pattern"]
+    # The quick check is always there for the goal, but only opened for the student on the 3rd miss.
+    assert all(state["quick_check"] for state in quick_checks)
+    assert [state["quick_check_suggested"] for state in quick_checks] == hinted
+    assert [choice["view"] for choice in quick_checks[2]["quick_check"]["choices"]] == ["smooth", "pattern"]
 
 
 def test_assessor_failure_still_gets_a_reply(monkeypatch):
