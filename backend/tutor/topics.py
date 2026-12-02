@@ -7,9 +7,11 @@ Nothing else in the app hard-codes the topic: any JSON file of the same shape
 
 import json
 from functools import lru_cache
+from pathlib import Path
+from typing import Literal
 
 from django.conf import settings
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
 
 class Outcome(BaseModel):
@@ -44,6 +46,17 @@ class Topic(BaseModel):
         return self
 
 
+class QuickCheckChoice(BaseModel):
+    label: str
+    view: Literal["smooth", "pattern"]
+    follow_up: str
+
+
+class QuickCheck(BaseModel):
+    question: str
+    choices: list[QuickCheckChoice] = Field(min_length=2)
+
+
 @lru_cache(maxsize=1)
 def get_topic() -> Topic:
     """Load and validate the topic file once per process."""
@@ -53,6 +66,19 @@ def get_topic() -> Topic:
 
 def get_subtopic(subtopic_id: str) -> Subtopic | None:
     return next((s for s in get_topic().subtopics if s.id == subtopic_id), None)
+
+
+@lru_cache(maxsize=4)
+def _quick_checks(path: Path) -> dict[str, QuickCheck]:
+    if not path.is_file():
+        return {}
+    return TypeAdapter(dict[str, QuickCheck]).validate_json(path.read_text(encoding="utf-8"))
+
+
+def get_quick_check(outcome_id: str) -> QuickCheck | None:
+    """Read optional authored exercises from the companion file for this topic."""
+    path = Path(settings.TOPIC_FILE).with_suffix(".quick-checks.json")
+    return _quick_checks(path).get(outcome_id)
 
 
 def target_outcome(subtopic: Subtopic, secure_ids: set[str]) -> Outcome | None:

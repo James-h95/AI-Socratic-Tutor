@@ -1,0 +1,17 @@
+{
+  "LO1": {
+    "question": "Imagine looking at a thin slice of onion under a microscope. Which view would make you look more closely for smaller parts?",
+    "choices": [
+      {
+        "label": "A smooth patch",
+        "view": "smooth",
+        "follow_up": "A smooth patch doesn't give you much to go on yet. What might you adjust to see whether there's more detail?"
+      },
+      {
+        "label": "A pattern of little shapes",
+        "view": "pattern",
+        "follow_up": "Look at the lines between the shapes. What might those lines tell you about how the slice is put together?"
+      }
+    ]
+  }
+}

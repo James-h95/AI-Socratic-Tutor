@@ -14,6 +14,7 @@ import { navigate } from '../lib/router'
 import { HttpError, type SSEEvent } from '../lib/sse'
 import Composer from './Composer'
 import ProgressPanel from './ProgressPanel'
+import QuickCheck from './QuickCheck'
 import RookieOffer from './RookieOffer'
 
 export default function SessionView({ sessionId }: { sessionId: string }) {
@@ -216,6 +217,8 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
             )}
           </div>
         )}
+
+        {studentsTurn && !interrupted && session.quick_check && <QuickCheck check={session.quick_check} />}
 
         {!active ? (
           <div className="card done">

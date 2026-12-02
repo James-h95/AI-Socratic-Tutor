@@ -52,3 +52,7 @@ def misses_in_a_row(assessments: list[OutcomeAssessment], outcome_id: str) -> in
             break
         count += 1
     return count
+
+
+def needs_bigger_hint(assessments: list[OutcomeAssessment], outcome_id: str) -> bool:
+    return misses_in_a_row(assessments, outcome_id) >= MISSES_BEFORE_BIGGER_HINT

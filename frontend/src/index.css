@@ -108,6 +108,26 @@ input {
 .counter { color: var(--text-muted); font-size: 0.85rem; }
 .thinking { color: var(--text-muted); font-style: italic; }
 
+.quick-check { padding: 0.85rem 1rem; }
+.quick-check summary { cursor: pointer; font-weight: 700; }
+.quick-check summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.quick-check fieldset { border: 0; padding: 0; margin: 0.75rem 0 0; min-width: 0; }
+.quick-check legend { padding: 0; margin-bottom: 0.75rem; }
+.quick-check-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 0.65rem; }
+.quick-check-choice { display: grid; justify-items: center; align-content: start; gap: 0.5rem; padding: 0.65rem; }
+.quick-check-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--surface); }
+.quick-check-view {
+  display: block; width: 4.3rem; aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--text-muted);
+  background-color: var(--surface); box-shadow: inset 0 0 1rem var(--panel);
+}
+.quick-check-view-pattern {
+  background-image: linear-gradient(var(--text-muted) 1px, transparent 1px),
+    linear-gradient(90deg, var(--text-muted) 1px, transparent 1px);
+  background-size: 0.9rem 0.55rem;
+}
+.quick-check p { margin: 0.75rem 0 0; }
+.quick-check-note { color: var(--text-muted); font-size: 0.9rem; }
+
 /* Progress panel: <details> so it can collapse on phones */
 .progress details > summary { list-style: none; cursor: pointer; }
 .progress details > summary::-webkit-details-marker { display: none; }

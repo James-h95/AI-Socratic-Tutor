@@ -8,6 +8,11 @@ export type Topic = { year: number; subject: string; topic: string; subtopics: S
 export type Level = 'not_yet' | 'partly' | 'secure'
 export type OutcomeStatus = { id: string; text: string; level: Level; evidence: string }
 
+export type QuickCheckData = {
+  question: string
+  choices: { label: string; view: 'smooth' | 'pattern'; follow_up: string }[]
+}
+
 export type ChatMessage = {
   id: number
   role: 'tutor' | 'student'
@@ -23,6 +28,7 @@ export type SessionData = {
   subtopic_id: string
   subtopic_title: string
   focus_outcome_id: string | null
+  quick_check: QuickCheckData | null
   reply_in_progress: boolean // the tutor is replying right now (e.g. this page was reloaded mid-reply)
   outcomes: OutcomeStatus[]
   messages: ChatMessage[]

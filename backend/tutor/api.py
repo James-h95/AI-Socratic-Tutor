@@ -21,7 +21,7 @@ from pydantic import StringConstraints
 from . import llm, topics
 from .assessor import assess_latest
 from .models import Message, OutcomeAssessment, RookieAttempt, RookieMessage, Session, Student
-from .progress import MISSES_BEFORE_BIGGER_HINT, OutcomeStatus, misses_in_a_row, outcome_statuses, secure_ids
+from .progress import OutcomeStatus, needs_bigger_hint, outcome_statuses, secure_ids
 from .prompts import TurnGuidance, llm_messages, tutor_system_prompt
 from . import rookie
 from .sse import ERROR_MESSAGES, format_event, sse_response
@@ -141,6 +141,7 @@ class SessionOut(Schema):
     subtopic_id: str
     subtopic_title: str
     focus_outcome_id: str | None
+    quick_check: topics.QuickCheck | None
     reply_in_progress: bool  # the tutor is replying right now (e.g. the page was reloaded mid-reply)
     outcomes: list[OutcomeStatusOut]
     messages: list[MessageOut]
@@ -289,6 +290,9 @@ async def get_session(request, session_id: uuid.UUID):
     session, subtopic, history, assessments = await _load_session(session_id)
     statuses = outcome_statuses(subtopic, assessments)
     focus = topics.target_outcome(subtopic, secure_ids(statuses))
+    quick_check = None
+    if session.status == Session.Status.ACTIVE and focus and needs_bigger_hint(assessments, focus.id):
+        quick_check = topics.get_quick_check(focus.id)
     return {
         "id": session.id,
         "status": session.status,
@@ -296,6 +300,7 @@ async def get_session(request, session_id: uuid.UUID):
         "subtopic_id": subtopic.id,
         "subtopic_title": subtopic.title,
         "focus_outcome_id": focus.id if focus else None,
+        "quick_check": quick_check,
         "reply_in_progress": _reply_in_progress(session),
         "outcomes": _outcomes_payload(statuses),
         "messages": history,
@@ -481,7 +486,7 @@ async def _assess_then_reply(session, subtopic: Subtopic, history, assessments, 
                 misconceptions=result.misconceptions_shown,
                 needs_bigger_hint=(
                     next_focus is not None and next_focus.id == focus.id
-                    and misses_in_a_row(assessments, focus.id) >= MISSES_BEFORE_BIGGER_HINT
+                    and needs_bigger_hint(assessments, focus.id)
                 ),
             )
             yield format_event("assessment", {
@@ -500,7 +505,7 @@ async def _reply_events(session, subtopic: Subtopic, history, assessments, guida
     focus = topics.target_outcome(subtopic, secure_ids(outcome_statuses(subtopic, assessments)))
     if guidance is None:  # opening or retry: no fresh assessment, but keep the hint rule
         guidance = TurnGuidance(
-            needs_bigger_hint=focus is not None and misses_in_a_row(assessments, focus.id) >= MISSES_BEFORE_BIGGER_HINT
+            needs_bigger_hint=focus is not None and needs_bigger_hint(assessments, focus.id)
         )
     opening = not any(m.role == Message.Role.TUTOR and m.status == Message.Status.COMPLETE for m in history)
     system = tutor_system_prompt(

@@ -92,14 +92,18 @@ def test_third_miss_in_a_row_asks_for_a_bigger_hint(monkeypatch):
         verdict(attempt="correct"), verdict(attempt="incorrect"),
     ))
     systems = []
+    quick_checks = []
     for text in ["plants", "idk", "rocks", "living things", "um"]:
         tutor = reply("Hmm?")
         monkeypatch.setattr(llm, "stream_reply", tutor)
         send(session_id, text)
         systems.append(tutor.calls[0][0])
+        quick_checks.append(get(f"/api/sessions/{session_id}")[0].json()["quick_check"])
 
     hinted = ["Give one concrete next step" in s for s in systems]
     assert hinted == [False, False, True, False, False]  # 3rd miss triggers; a correct answer resets
+    assert [bool(check) for check in quick_checks] == hinted
+    assert [choice["view"] for choice in quick_checks[2]["choices"]] == ["smooth", "pattern"]
 
 
 def test_assessor_failure_still_gets_a_reply(monkeypatch):
