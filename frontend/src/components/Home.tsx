@@ -85,7 +85,7 @@ function SubtopicPicker({ student, onChangeName }: { student: StoredStudent; onC
       .catch(() => setSessions([])) // the list is a convenience; picking a topic still works
   }, [student.id])
 
-  const inProgress = new Set(sessions.filter((s) => s.status === 'active').map((s) => s.subtopic_id))
+  const preferred = new Map(sessions.filter((s) => s.preferred).map((s) => [s.subtopic_id, s]))
 
   async function start(subtopicId: string) {
     setStarting(subtopicId)
@@ -94,7 +94,7 @@ function SubtopicPicker({ student, onChangeName }: { student: StoredStudent; onC
       const session = await createSession(student.id, subtopicId)
       navigate(`/session/${session.id}`)
     } catch {
-      setError("Couldn't start the session. Please try again.")
+      setError("Couldn't open the session. Please try again.")
       setStarting(null)
     }
   }
@@ -106,12 +106,19 @@ function SubtopicPicker({ student, onChangeName }: { student: StoredStudent; onC
         <p>Hi {student.name}! What would you like to explore today?</p>
         {topic && (
           <div className="chips">
-            {topic.subtopics.map((s) => (
-              <button key={s.id} className="chip" disabled={starting !== null} onClick={() => start(s.id)}>
-                {starting === s.id ? 'Starting…' : s.title}
-                {inProgress.has(s.id) && starting !== s.id && <span className="chip-note"> · continue</span>}
-              </button>
-            ))}
+            {topic.subtopics.map((s) => {
+              const saved = preferred.get(s.id)
+              const opening = starting === s.id
+              return (
+                <button key={s.id} className="chip" disabled={starting !== null} onClick={() => start(s.id)}>
+                  {opening ? 'Opening…' : s.title}
+                  {!opening && saved?.status === 'active' && <span className="chip-note"> · continue</span>}
+                  {!opening && saved?.status === 'completed' && (
+                    <span className="chip-note"> · finished <StarRating count={saved.stars} /></span>
+                  )}
+                </button>
+              )
+            })}
           </div>
         )}
       </div>
@@ -125,34 +132,47 @@ function SubtopicPicker({ student, onChangeName }: { student: StoredStudent; onC
 }
 
 function SessionList({ sessions }: { sessions: SessionListItem[] }) {
+  const history = sessions.filter((s) => !s.preferred)
   return (
     <section className="session-list">
       <h2 className="section-title">Your sessions</h2>
       <ul>
-        {sessions.map((s) => {
-          const active = s.status === 'active'
-          return (
-            <li key={s.id} className="card session-item">
-              <div>
-                <strong>{s.subtopic_title}</strong> {s.status === 'completed' && <StarRating count={s.stars} />}
-                <span className="session-meta">
-                  {s.secure_count} of {s.outcome_count} secure · {active ? 'in progress' : s.status === 'completed' ? 'finished' : 'ended'} ·{' '}
-                  {timeAgo(s.updated_at)}
-                </span>
-              </div>
-              <div className="session-actions">
-                {s.rookie_available && <RookieButton sessionId={s.id} stars={s.stars} />}
-                <button
-                  className={active ? 'btn' : 'btn secondary'}
-                  onClick={() => navigate(active ? `/session/${s.id}` : `/session/${s.id}/summary`)}
-                >
-                  {active ? 'Continue' : 'See summary'}
-                </button>
-              </div>
-            </li>
-          )
-        })}
+        {sessions.filter((s) => s.preferred).map((s) => <SessionRow key={s.id} session={s} />)}
       </ul>
+      {history.length > 0 && (
+        <details className="session-history">
+          <summary>Past sessions ({history.length})</summary>
+          <ul>
+            {history.map((s) => <SessionRow key={s.id} session={s} />)}
+          </ul>
+        </details>
+      )}
     </section>
+  )
+}
+
+function SessionRow({ session: s }: { session: SessionListItem }) {
+  const active = s.status === 'active'
+  const status = active ? (s.preferred ? 'in progress' : 'earlier attempt') : s.status === 'completed' ? 'finished' : 'ended'
+  return (
+    <li className="card session-item">
+      <div>
+        <strong>{s.subtopic_title}</strong> {s.status === 'completed' && <StarRating count={s.stars} />}
+        <span className="session-meta">
+          {s.secure_count} of {s.outcome_count} secure · {status} · {timeAgo(s.updated_at)}
+        </span>
+      </div>
+      <div className="session-actions">
+        {s.rookie_available && <RookieButton sessionId={s.id} stars={s.stars} />}
+        {!active && (
+          <button className="btn secondary" onClick={() => navigate(`/session/${s.id}/summary`)}>
+            See summary
+          </button>
+        )}
+        <button className={active && s.preferred ? 'btn' : 'btn secondary'} onClick={() => navigate(`/session/${s.id}`)}>
+          {active && s.preferred ? 'Continue' : 'View chat'}
+        </button>
+      </div>
+    </li>
   )
 }

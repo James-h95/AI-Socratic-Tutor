@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from tests.helpers import FakeAssessor, FakeLLM, get, parse_sse, post, reply, send, started_session, verdict
 from tutor import llm
-from tutor.models import Message, Session
+from tutor.models import Message, RookieAttempt, Session
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -70,6 +70,35 @@ def test_after_ending_a_new_session_starts_fresh():
     second = new_session(me)
 
     assert second.status_code == 201 and second.json()["id"] != first
+
+
+def test_finished_topic_reopens_best_result_and_keeps_past_attempts():
+    me = new_student()
+    best = Session.objects.create(student_id=me, subtopic_id="basic-unit", status=Session.Status.COMPLETED)
+    Session.objects.filter(id=best.id).update(updated_at=timezone.now() - timedelta(days=1))
+    RookieAttempt.objects.create(
+        session=best, stage=RookieAttempt.Stage.DONE, teach_quote="My explanation", use_quote="My new example",
+    )
+    Session.objects.bulk_create(
+        Session(student_id=me, subtopic_id="basic-unit", status=Session.Status.STOPPED) for _ in range(20)
+    )
+    newer = Session.objects.create(student_id=me, subtopic_id="basic-unit", status=Session.Status.COMPLETED)
+    unfinished = Session.objects.create(student_id=me, subtopic_id="basic-unit")
+    Message.objects.create(session=unfinished, role=Message.Role.TUTOR, content="A question from the earlier attempt")
+
+    reopened = new_session(me)
+    assert reopened.status_code == 200 and reopened.json()["id"] == str(best.id)
+    assert Session.objects.filter(student_id=me, subtopic_id="basic-unit").count() == 23
+
+    items = {item["id"]: item for item in get(f"/api/students/{me}/sessions")[0].json()}
+    assert items[str(best.id)]["preferred"] and items[str(best.id)]["stars"] == 3
+    assert not items[str(newer.id)]["preferred"] and not items[str(unfinished.id)]["preferred"]
+
+    url = f"/api/sessions/{unfinished.id}"
+    earlier = get(url)[0].json()
+    assert earlier["superseded"] and earlier["messages"][0]["content"] == "A question from the earlier attempt"
+    assert send(str(unfinished.id), "Can I keep going?")[0].status_code == 409
+    assert not unfinished.messages.filter(role=Message.Role.STUDENT).exists()
 
 
 # --- One reply at a time ------------------------------------------------------------

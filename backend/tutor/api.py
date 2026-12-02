@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import uuid
+from collections import defaultdict
 from dataclasses import asdict
 from datetime import datetime, timedelta
 from math import ceil
@@ -137,6 +138,7 @@ class OutcomeStatusOut(Schema):
 class SessionOut(Schema):
     id: uuid.UUID
     status: str
+    superseded: bool  # an older unfinished attempt after this topic was completed
     student_name: str
     subtopic_id: str
     subtopic_title: str
@@ -156,21 +158,21 @@ class StudentMessageIn(Schema):
 @api.post("/sessions", response={200: SessionCreatedOut, 201: SessionCreatedOut})
 async def create_session(request, payload: SessionIn):
     """
-    Start a session on a subtopic. If the student already has an active session
-    on that subtopic, return it (200) instead, so progress isn't split across duplicates.
+    Open the best completed lesson or resume an active one. Start a new
+    session only if the student has neither for this subtopic.
     """
     if topics.get_subtopic(payload.subtopic_id) is None:
         raise HttpError(422, "Unknown subtopic")
     student = await Student.objects.filter(id=payload.student_id).afirst()
     if student is None:
         raise HttpError(404, "Unknown student")
-    existing = await (
-        Session.objects.filter(student=student, subtopic_id=payload.subtopic_id, status=Session.Status.ACTIVE)
-        .order_by("-updated_at")
-        .afirst()
-    )
-    if existing:
-        return Status(200, existing)
+    sessions = [
+        session async for session in Session.objects.filter(student=student, subtopic_id=payload.subtopic_id)
+        .exclude(status=Session.Status.STOPPED).order_by("-updated_at", "-id")
+    ]
+    if sessions:
+        preferred, _ = await _rank_sessions(sessions)
+        return Status(200, preferred[payload.subtopic_id])
     session = await Session.objects.acreate(student=student, subtopic_id=payload.subtopic_id)
     return Status(201, session)
 
@@ -183,16 +185,40 @@ class SessionListItem(Schema):
     secure_count: int
     outcome_count: int
     stars: int  # 0-3 (D19)
+    preferred: bool
     rookie_available: bool
     updated_at: datetime
 
 
+async def _rank_sessions(sessions: list[Session]) -> tuple[dict[str, Session], dict[uuid.UUID, int]]:
+    """Pick one session per subtopic, preferring completion, stars, and then recency."""
+    attempts = defaultdict(list)
+    async for attempt in RookieAttempt.objects.filter(session__in=sessions):
+        attempts[attempt.session_id].append(attempt)
+    scores = {session.id: rookie.session_stars(session, attempts[session.id]).count for session in sessions}
+
+    priority = {Session.Status.STOPPED: 0, Session.Status.ACTIVE: 1, Session.Status.COMPLETED: 2}
+    preferred = {}
+    for session in sessions:  # newest first, so a tie keeps the newer session
+        current = preferred.get(session.subtopic_id)
+        if current is None or (priority[session.status], scores[session.id]) > (priority[current.status], scores[current.id]):
+            preferred[session.subtopic_id] = session
+    return preferred, scores
+
+
 @api.get("/students/{student_id}/sessions", response=list[SessionListItem])
 async def list_sessions(request, student_id: uuid.UUID):
-    """The student's recent sessions, newest first, for the home screen."""
-    sessions = [s async for s in Session.objects.filter(student_id=student_id).order_by("-updated_at")[:20]]
+    """Recent history and each subtopic's preferred session, even if it is older."""
+    own = Session.objects.filter(student_id=student_id).order_by("-updated_at", "-id")
+    candidates = [
+        s async for s in own.filter(
+            Q(status__in=[Session.Status.ACTIVE, Session.Status.COMPLETED]) | Q(id__in=own.values("id")[:20])
+        )
+    ]
+    preferred, scores = await _rank_sessions(candidates)
+    preferred_ids = {s.id for s in preferred.values()}
+    sessions = [s for index, s in enumerate(candidates) if index < 20 or s.id in preferred_ids]
     assessments = [a async for a in OutcomeAssessment.objects.filter(session__in=sessions)]
-    attempts = [a async for a in RookieAttempt.objects.filter(session__in=sessions)]
     items = []
     for session in sessions:
         subtopic = topics.get_subtopic(session.subtopic_id)
@@ -206,7 +232,8 @@ async def list_sessions(request, student_id: uuid.UUID):
             "status": session.status,
             "secure_count": len(secure_ids(statuses)),
             "outcome_count": len(statuses),
-            "stars": rookie.session_stars(session, [a for a in attempts if a.session_id == session.id]).count,
+            "stars": scores[session.id],
+            "preferred": session.id in preferred_ids,
             "rookie_available": rookie.is_available(session, subtopic),
             "updated_at": session.updated_at,
         })
@@ -223,6 +250,14 @@ async def _load_session(session_id: uuid.UUID):
     history = [m async for m in session.messages.all()]
     assessments = [a async for a in session.assessments.all()]
     return session, subtopic, history, assessments
+
+
+async def _session_is_superseded(session: Session) -> bool:
+    if session.status != Session.Status.ACTIVE:
+        return False
+    return await Session.objects.filter(
+        student_id=session.student_id, subtopic_id=session.subtopic_id, status=Session.Status.COMPLETED,
+    ).aexists()
 
 
 def _outcomes_payload(statuses: list[OutcomeStatus]) -> list[dict]:
@@ -270,6 +305,8 @@ async def _locked_turn(session_id: uuid.UUID, required_status: str = Session.Sta
             if required_status == Session.Status.ACTIVE:
                 raise HttpError(409, "This session has ended")
             raise HttpError(409, "Finish every goal first to unlock the Rookie")
+        if required_status == Session.Status.ACTIVE and await _session_is_superseded(loaded[0]):
+            raise HttpError(409, "You've already finished this topic")
         return loaded
     except BaseException:
         await _release_reply_lock(session_id)
@@ -291,14 +328,16 @@ async def get_session(request, session_id: uuid.UUID):
     session, subtopic, history, assessments = await _load_session(session_id)
     statuses = outcome_statuses(subtopic, assessments)
     focus = topics.target_outcome(subtopic, secure_ids(statuses))
+    superseded = await _session_is_superseded(session)
     # Always available for the current goal (students can choose to tap instead of type);
     # suggested, i.e. opened for them, after 3 misses in a row.
-    active = session.status == Session.Status.ACTIVE and focus is not None
+    active = session.status == Session.Status.ACTIVE and not superseded and focus is not None
     quick_check = topics.get_quick_check(focus.id) if active else None
     suggested = bool(quick_check) and needs_bigger_hint(assessments, focus.id)
     return {
         "id": session.id,
         "status": session.status,
+        "superseded": superseded,
         "student_name": session.student.display_name,
         "subtopic_id": subtopic.id,
         "subtopic_title": subtopic.title,

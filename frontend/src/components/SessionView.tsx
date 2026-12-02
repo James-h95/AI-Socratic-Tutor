@@ -126,7 +126,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
     load()
       .then((data) => {
         // Opening question, unless one is already being written (e.g. this page was reloaded).
-        if (data.status === 'active' && data.messages.length === 0 && !data.reply_in_progress) runTutorTurn()
+        if (data.status === 'active' && !data.superseded && data.messages.length === 0 && !data.reply_in_progress) runTutorTurn()
       })
       .catch((err) =>
         setLoadError(
@@ -137,7 +137,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
 
   // Reloaded while the tutor was replying (here or in another tab): the reply is still being
   // written on the server. Check again every 2 s until it's saved, instead of offering Retry.
-  const waiting = !!session?.reply_in_progress && !busy
+  const waiting = !!session?.reply_in_progress && !session.superseded && !busy
   useEffect(() => {
     if (!waiting) return
     const timer = setTimeout(() => load().catch(() => undefined), 2000)
@@ -168,7 +168,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
 
   const complete = session.messages.filter((m) => m.status === 'complete')
   const last = session.messages.at(-1)
-  const active = session.status === 'active'
+  const active = session.status === 'active' && !session.superseded
   // The tutor should be speaking but isn't: its last reply broke, or it never started after the student's message.
   const interrupted = active && !busy && !waiting && (!last || (last.role === 'tutor' ? last.status !== 'complete' : complete.at(-1)?.role === 'student'))
   const studentsTurn = active && !busy && !waiting && complete.at(-1)?.role === 'tutor'
@@ -228,7 +228,13 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
           />
         )}
 
-        {!active ? (
+        {session.superseded ? (
+          <div className="card done">
+            <h2>You've already finished this topic.</h2>
+            <p>This earlier chat is saved. You can find your best result under Your sessions.</p>
+            <button className="btn" onClick={() => navigate('/')}>Back to topics</button>
+          </div>
+        ) : !active ? (
           <div className="card done">
             <h2>
               {session.status === 'completed'

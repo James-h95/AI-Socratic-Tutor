@@ -24,6 +24,7 @@ export type ChatMessage = {
 export type SessionData = {
   id: string
   status: 'active' | 'completed' | 'stopped'
+  superseded: boolean
   student_name: string
   subtopic_id: string
   subtopic_title: string
@@ -108,6 +109,7 @@ export type SessionListItem = {
   secure_count: number
   outcome_count: number
   stars: number // 0-3
+  preferred: boolean
   rookie_available: boolean
   updated_at: string
 }
