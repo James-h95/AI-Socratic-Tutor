@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { type FormEvent, type KeyboardEvent, type Ref } from 'react'
 
 const MAX_LENGTH = 1000 // matches the backend limit
 const SHOW_COUNTER_FROM = 800
@@ -6,22 +6,12 @@ const SHOW_COUNTER_FROM = 800
 type Props = {
   disabled: boolean
   onSend: (text: string) => void
-  initialText?: string // e.g. a message that failed to send, given back to the student
+  text: string
+  onTextChange: (text: string) => void
+  inputRef?: Ref<HTMLTextAreaElement>
 }
 
-// To put text back after a failed send, the parent remounts this with a new `key`.
-export default function Composer({ disabled, onSend, initialText = '' }: Props) {
-  const [text, setText] = useState(initialText)
-  const box = useRef<HTMLTextAreaElement>(null)
-
-  // Pre-filled (e.g. "I picked … because "): focus with the cursor at the END, ready to finish it.
-  useEffect(() => {
-    const el = box.current
-    if (!el || !initialText) return
-    el.focus()
-    el.setSelectionRange(el.value.length, el.value.length)
-  }, [initialText])
-
+export default function Composer({ disabled, onSend, text, onTextChange, inputRef }: Props) {
   const trimmed = text.trim()
   const unfinished = /\bbecause$/i.test(trimmed) // the reason is the point of "Explain my choice"
   const canSend = !disabled && trimmed.length > 0 && !unfinished && text.length <= MAX_LENGTH
@@ -29,8 +19,8 @@ export default function Composer({ disabled, onSend, initialText = '' }: Props) 
   function submit(e?: FormEvent) {
     e?.preventDefault()
     if (!canSend) return
+    onTextChange('')
     onSend(trimmed)
-    setText('')
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -51,10 +41,10 @@ export default function Composer({ disabled, onSend, initialText = '' }: Props) 
         rows={2}
         value={text}
         maxLength={MAX_LENGTH}
-        ref={box}
+        ref={inputRef}
         placeholder={disabled ? 'Wait for the tutor…' : 'Type your answer…'}
         disabled={disabled}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => onTextChange(e.target.value)}
         onKeyDown={onKeyDown}
       />
       <div className="composer-row">

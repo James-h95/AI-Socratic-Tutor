@@ -25,9 +25,45 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
   const [turnError, setTurnError] = useState<string | null>(null)
   const [retryAt, setRetryAt] = useState<number | null>(null)
   const [justSecured, setJustSecured] = useState<string | null>(null) // outcome id to celebrate
-  const [restoreDraft, setRestoreDraft] = useState<{ text: string; n: number } | null>(null)
+  const draftKey = `tutor-draft:${sessionId}`
+  const [draft, setDraft] = useState(() => {
+    try {
+      return sessionStorage.getItem(draftKey) ?? ''
+    } catch {
+      return ''
+    }
+  })
+  const draftBox = useRef<HTMLTextAreaElement>(null)
+  const choiceStarter = useRef('')
   const started = useRef(false)
   const endRef = useRef<HTMLDivElement>(null)
+
+  function updateDraft(text: string) {
+    setDraft(text)
+    try {
+      if (text) sessionStorage.setItem(draftKey, text)
+      else sessionStorage.removeItem(draftKey)
+    } catch {
+      // The student can still type when browser storage is unavailable.
+    }
+  }
+
+  function focusDraft() {
+    requestAnimationFrame(() => {
+      const box = draftBox.current
+      if (!box || box.disabled) return
+      box.focus()
+      box.setSelectionRange(box.value.length, box.value.length)
+    })
+  }
+
+  function explainChoice(label: string) {
+    if (!draft.trim() || draft === choiceStarter.current) {
+      choiceStarter.current = `I picked "${label}" because `
+      updateDraft(choiceStarter.current)
+    }
+    focusDraft()
+  }
 
   const load = useCallback(async () => {
     const data = await getSession(sessionId)
@@ -83,7 +119,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
   const runTutorTurn = useCallback(() => runTurn(() => streamTutorTurn(sessionId)), [runTurn, sessionId])
 
   async function sendReply(text: string) {
-    setRestoreDraft(null)
+    choiceStarter.current = ''
     const clientId = crypto.randomUUID()
     const pendingId = -Date.now()
     const sentBefore = studentMessageCount(session)
@@ -95,7 +131,8 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
     // If the message never reached the server, give the text back so it isn't lost.
     if (rateLimited || (saved && studentMessageCount(saved) === sentBefore)) {
       if (!saved) setSession((s) => s ? { ...s, messages: s.messages.filter((m) => m.id !== pendingId) } : s)
-      setRestoreDraft((prev) => ({ text, n: (prev?.n ?? 0) + 1 }))
+      updateDraft(text)
+      focusDraft()
       if (!rateLimited) setTurnError("Your message didn't send. Check your connection and try again.")
     }
   }
@@ -224,7 +261,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
             key={`${session.focus_outcome_id}-${session.messages.length}-${session.quick_check_suggested}`}
             check={session.quick_check}
             suggested={session.quick_check_suggested}
-            onExplain={(label) => setRestoreDraft((prev) => ({ text: `I picked "${label}" because `, n: (prev?.n ?? 0) + 1 }))}
+            onExplain={explainChoice}
           />
         )}
 
@@ -252,7 +289,13 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
             </div>
           </div>
         ) : (
-          <Composer key={restoreDraft?.n ?? 0} disabled={!studentsTurn || retryAt !== null} onSend={sendReply} initialText={restoreDraft?.text} />
+          <Composer
+            disabled={!studentsTurn || retryAt !== null}
+            onSend={sendReply}
+            text={draft}
+            onTextChange={updateDraft}
+            inputRef={draftBox}
+          />
         )}
       </section>
     </main>

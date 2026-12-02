@@ -25,6 +25,7 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
   const [turnError, setTurnError] = useState<string | null>(null)
   const [justEarned, setJustEarned] = useState<string | null>(null)
   const [pending, setPending] = useState<string | null>(null) // the student's message, shown while it's sent
+  const [draft, setDraft] = useState('')
   const started = useRef(false)
   const endRef = useRef<HTMLDivElement>(null)
 
@@ -216,7 +217,7 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
             </div>
           </div>
         ) : (
-          attempt && <Composer disabled={!studentsTurn} onSend={teach} />
+          attempt && <Composer disabled={!studentsTurn} onSend={teach} text={draft} onTextChange={setDraft} />
         )}
       </section>
     </main>

@@ -10,5 +10,5 @@ export default function App() {
   if (!match) return <Home />
   if (match[2] === 'summary') return <SummaryView sessionId={match[1]} />
   if (match[2] === 'rookie') return <RookieView sessionId={match[1]} />
-  return <SessionView sessionId={match[1]} />
+  return <SessionView key={match[1]} sessionId={match[1]} />
 }
