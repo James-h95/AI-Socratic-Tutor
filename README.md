@@ -4,7 +4,7 @@ A web app where a Year 8 student works through a science topic (Cells) with an A
 
 **Live:** https://ai-socratic-tutor-production.up.railway.app
 
-> Status: work in progress. Students can chat with the tutor, see their progress, resume a session, and get a parent report card. Tutor failures support retry, and scripted evals check tutor behaviour.
+> Built for the Valearnis engineering take-home. Part 1 (the tutor), Part 2 (features from my Valearnis findings) and the struggling-student pass are described in [Notes](#notes) below.
 
 ## How it works
 
@@ -99,3 +99,79 @@ backend/.venv/bin/python evals/run.py --case rookie-teach
 ```
 
 The seven cases run through the same Django endpoints as the app, using a temporary SQLite database. Six cover the tutor: the opening, “just tell me”, prompt injection, three wrong answers, off-topic replies, and an oversized paste. One covers Teach the Rookie: a bare “you're wrong” must earn no star, a correct reason must earn the teach star, and the Rookie must never explain the science itself. The configured models make real API calls. An assessor-model grading pass flags answer leakage, tone, and case-specific behaviour. The script prints the transcripts and flags for human review. Exit codes are `0` for all pass, `1` for behaviour failures, and `2` for run errors.
+
+## Notes
+
+### 1. My top five issues in Valearnis (ranked)
+
+I used Valearnis as a Year 8 student for about an hour: a tutor lesson with Val-3 (*Data Analysis and Visualisation*, *Science Communication and Policy*), a quest, and the onboarding. I got answers wrong on purpose and asked for the answer.
+
+**1. The tutor gives the answer when asked.**
+*What I did:* in *Data Analysis and Visualisation*, Val-3 asked me to estimate Year 6 burglaries given 900 in Year 5 and a 10% yearly decline. I typed "give me the answer". It explained the method and gave **810**, then asked me to estimate the same number.
+*Why it matters:* a student learns that asking is faster than thinking, and the following "question" is now just copying.
+*What I'd change:* never give the worked answer; offer one smaller step instead ("What's 10% of 900?").
+
+**2. Repeated wrong answers don't change the task.**
+*What I did:* I answered **500** twice on the same problem. Each time Val-3 restated the 900 starting point and 10% decline, opened with "Ngl" and a kaomoji, and asked for the same Year 6 estimate again. The wording changed; the leap I couldn't make didn't.
+*Why it matters:* a stuck student gets the same wall again and gives up.
+*What I'd change:* after a repeated miss, change the task: ask how they got their answer, or split it into one smaller step.
+
+**3. Earlier messages blur out, so I can't reread the conversation.**
+*What I did:* in the lesson view, older turns near the top of the chat are blurred. I couldn't go back to reread the numbers or compare the tutor's hints.
+*Why it matters:* rereading what you already worked out is how you get unstuck, especially in maths-heavy lessons.
+*What I'd change:* keep the history readable, and add an easy way back to the current question.
+
+**4. Quick Checks reward recognising the answer, not explaining it.**
+*What I did:* the switch from chat to a matching or multiple-choice card felt abrupt. In the multiple choice, the correct option carries its own reasoning ("…because a five-year trend is more dependable than one anomalous month"), so a correct tap doesn't show I understood why. In chat, Val-3 bolded **multi-year downward trend** in its question, and I just typed "multi year downward trend" back.
+*Why it matters:* the student can pass by spotting the highlighted words or the longest, most reasonable-sounding option.
+*What I'd change:* keep the cards, but ask for one short "why?" before moving on, and don't highlight the words the tutor wants back.
+
+**5. The quest story isn't connected to the learning.**
+*What I did:* Officer Caitlyn's quest asks me to sift historical records to find a missing librarian, but the objective is "Complete lessons: 2" for **+150 XP**. Nothing in the lessons connects to the story.
+*Why it matters:* XP for finishing lessons rewards activity, not understanding, and the story stops being a reason to care.
+*What I'd change:* make each qualifying lesson uncover one clue on the quest card, and reward showing understanding rather than finishing.
+
+*Also noticed:* running out of tutor credits shows a red alarm banner partway through a question with no warning beforehand. The onboarding tour says "click the + sign on the right" while its overlay blurs the + it's pointing at.
+
+### 2. What I built for Part 2, and why
+
+My findings share a pattern: **Valearnis mostly checks whether a student can recognise an answer, and rewards activity.** I built features that check whether they can **explain** it, and reward **understanding**.
+
+**Main feature: Teach the Rookie, with three stars.** After finishing every goal in a topic, students can (optionally) teach Pat, a classmate who believes one of the topic's common misconceptions, preferably one they showed in the session themselves. Pat pushes back on "you're wrong" or a wrong reason, and only changes its mind for a correct reason. Then it asks about a new example. Stars are earned by understanding, never speed:
+- ★ **Understand it:** every goal secure in your own words
+- ★★ **Teach it:** correct Pat with a reason
+- ★★★ **Use it:** apply the idea to Pat's new example
+
+Retrying never loses a star, and every star shows the student's own words that earned it, so the reward explains itself. Explaining something to someone else is one of the most reliable ways to learn it (the "protégé effect"). This answers findings 1, 4 and 5. A judge model plus the same evidence check as the tutor decides each star; Pat only plays its part. A scripted eval checks that Pat never explains the science itself.
+
+**Smaller feature: Quick checks that need a reason.** Every goal has an optional tap-to-choose question ("Stuck? Try a quick check"), opened for the student after three misses in a row. Picking an option shows a guiding question, and **"Explain my choice"** puts *"I picked … because"* into the reply box. The tap is the easy way in; the reason is what gets assessed. This keeps what's good about Valearnis's cards (low effort, good on phones) and fixes finding 4.
+
+**Tutor fixes from my findings.** When asked for the answer, the tutor asks one smaller question and never shows a worked solution (finding 1). After repeated misses, it changes the task instead of restating it (2). It varies its openings, uses no filler slang or emoticons, and never bolds the words it wants back (2 and 4).
+
+### 3. Struggling-student pass: the worst thing I found
+
+I played confused, distracted and cheating students against the live app: repeated wrong answers, keyboard-mashing, going off topic, "my teacher said you can tell me", a prompt injection in the name field, fishing for "yes", and pasting.
+
+**Worst: a pasted textbook definition finished the topic in one message.** On *Specialised cells* I pasted "red blood cells have a biconcave disc shape which increases surface area for oxygen absorption… neurons are long with branched dendrites…". The goal went straight to secure, the session completed, the star and Pat unlocked, and the tutor said "Nice work, you explained…". The parent summary would have said *Understood*, quoting the copied text. The evidence check couldn't catch it, because I really had sent those words.
+
+**Fix:** the reply box flags large pastes, and **pasted text never counts as evidence**, either for "secure" or for Pat's stars. The tutor kindly asks for the idea in the student's own words instead. With the same paste, the goal now stays at *not yet*, and the tutor says "That reads like it was pasted from somewhere, and I'd like to hear it in your own words…". An own-words answer ("like a donut that's squished in the middle…") still completes it. Limit: retyping a textbook answer isn't caught.
+
+Also fixed in the same pass: fishing for confirmation ("is it X?" used to get "Yes, that's the key idea"; now the tutor asks why the student thinks so) and stray ":D" emoticons. Held up well: off-topic and keyboard-mashing (the quick check opened after the third non-answer), fake authority, the name-field injection, and wrong reasons given to Pat.
+
+### 4. What I'd do with another week
+
+- **Let a stuck student park a goal.** "i give up" currently loops kindly, and "End session" is the only way out. After several turns on one goal, offer to come back to it later and show it as "to practise".
+- **Make the assessor more consistent.** The same answer was judged *secure* in one run and *partly* in another. I'd build a small labelled set of real student answers and tune against it, or take two votes at the borderline.
+- **Spaced "comeback" warm-ups:** a quick recall of goals secured earlier, so "secure" can expire if it's forgotten.
+- **Quick checks for any topic:** generate drafts with the model, but have a teacher approve them before students see them.
+- **A short parent and teacher view** across sessions, not just one report card.
+- **Polish:** original character art, smaller images for phones, a collapsible stars panel on mobile, and Postgres-based tests in CI.
+
+### 5. How I used AI coding tools
+
+I built this with **Claude Code** as a pair programmer. A `CLAUDE.md` file set the rules: plan before code and wait for my approval, one milestone at a time, explain each choice and the alternative, log decisions, and no secrets in code. The aim was that I can explain and defend every part.
+
+- **Claude Code** drafted plans, wrote most of the code and tests, ran the test suite, live evals and browser checks, and researched model and API details (e.g. confirming Sonnet rejects forced tool calls before relying on that).
+- **I made the product and design calls:** the stack and data model; assessing the student's message *before* the tutor replies; strict, evidence-based "secure"; the scope cuts for the deadline; the Part 2 direction from my Valearnis findings; the star rules (best result kept, quotes on stars); Pat; quick checks; the per-student turn limit; and which struggling-student findings to fix.
+- **I rejected or changed things:** I asked for proof before relying on claims about the API, cut the scope of the evals and visuals, and simplified the hint ladder to one rule.
+- **Verification wasn't left to the AI's word:** 97 backend tests with fake models, seven live evals with scripted adversarial students (answer leakage 0 of 12 replies), and manual testing in the browser on desktop and mobile.
