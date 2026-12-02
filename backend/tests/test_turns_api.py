@@ -98,7 +98,7 @@ def test_third_miss_in_a_row_asks_for_a_bigger_hint(monkeypatch):
         send(session_id, text)
         systems.append(tutor.calls[0][0])
 
-    hinted = ["Change the task instead" in s for s in systems]
+    hinted = ["Give one concrete next step" in s for s in systems]
     assert hinted == [False, False, True, False, False]  # 3rd miss triggers; a correct answer resets
 
 
