@@ -12,10 +12,11 @@ import {
 } from '../lib/api'
 import { navigate } from '../lib/router'
 import { HttpError, type SSEEvent } from '../lib/sse'
+import { unlockAudio } from '../lib/chime'
 import Composer from './Composer'
 import ProgressPanel from './ProgressPanel'
 import QuickCheck from './QuickCheck'
-import RookieOffer from './RookieOffer'
+import TopicComplete from './TopicComplete'
 
 export default function SessionView({ sessionId }: { sessionId: string }) {
   const [session, setSession] = useState<SessionData | null>(null)
@@ -25,6 +26,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
   const [turnError, setTurnError] = useState<string | null>(null)
   const [retryAt, setRetryAt] = useState<number | null>(null)
   const [justSecured, setJustSecured] = useState<string | null>(null) // outcome id to celebrate
+  const [justCompleted, setJustCompleted] = useState(false) // this page's turn finished the topic: celebrate
   const draftKey = `tutor-draft:${sessionId}`
   const [draft, setDraft] = useState(() => {
     try {
@@ -87,6 +89,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
       } else if (event === 'done') {
         const status = (data as DoneEvent).session_status
         setSession((s) => (s ? { ...s, status } : s))
+        if (status === 'completed') setJustCompleted(true)
       }
     }
   }, [])
@@ -119,6 +122,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
   const runTutorTurn = useCallback(() => runTurn(() => streamTutorTurn(sessionId)), [runTurn, sessionId])
 
   async function sendReply(text: string, pasted: boolean) {
+    unlockAudio() // pressing Send counts as a user gesture, so the finishing chime may play later
     choiceStarter.current = ''
     const clientId = crypto.randomUUID()
     const pendingId = -Date.now()
@@ -271,14 +275,11 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
             <p>This earlier chat is saved. You can find your best result under Your sessions.</p>
             <button className="btn" onClick={() => navigate('/')}>Back to topics</button>
           </div>
+        ) : session.status === 'completed' ? (
+          <TopicComplete session={session} celebrate={justCompleted} />
         ) : !active ? (
           <div className="card done">
-            <h2>
-              {session.status === 'completed'
-                ? `You've got every goal in this topic. Great work, ${session.student_name}!`
-                : 'This session has ended.'}
-            </h2>
-            {session.status === 'completed' && <RookieOffer sessionId={sessionId} />}
+            <h2>This session has ended.</h2>
             <div className="actions">
               <button className="btn" onClick={() => navigate(`/session/${sessionId}/summary`)}>
                 See parent summary

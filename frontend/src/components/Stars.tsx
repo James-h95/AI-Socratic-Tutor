@@ -14,6 +14,23 @@ function shorten(quote: string): string {
   return words.length <= QUOTE_WORDS ? quote : words.slice(0, QUOTE_WORDS).join(' ') + '…'
 }
 
+/** The three stars in a row with their names; `pop` animates the star just earned. */
+export function StarTrio({ count, pop }: { count: number; pop: number | null }) {
+  return (
+    <ol className="star-trio" aria-label={`${count} of 3 stars`}>
+      {STAR_STEPS.map((step, i) => (
+        <li key={step.key} className={i < count ? 'earned' : ''}>
+          <span className={`star-badge ${i === pop ? 'pop' : ''}`} aria-hidden="true">
+            {i < count ? '★' : '☆'}
+          </span>
+          <span className="star-name">{step.name}</span>
+          <span className="sr-only">{i < count ? 'earned' : 'not earned yet'}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 /** "★★☆" with an accessible label. */
 export function StarRating({ count }: { count: number }) {
   return (

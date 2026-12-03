@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { OutcomeStatus } from '../lib/api'
 import { navigate } from '../lib/router'
 
-const LEVEL_LABEL = { not_yet: 'Not yet', partly: 'Partly', secure: 'Secure' } as const
+const LEVEL_LABEL = { not_yet: 'Not yet', partly: 'Getting there', secure: 'Got it' } as const
+const LEVEL_ICON = { not_yet: '', partly: '', secure: '✓' } as const // drawn as rings in CSS
 const WIDE_SCREEN = '(min-width: 821px)' // matches the CSS breakpoint
 
 type Props = {
@@ -21,8 +22,13 @@ export default function ProgressPanel({ outcomes, focusId, justSecured }: Props)
       <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>
           <h2 className="section-title">
-            Your progress <span className="count">{secureCount} of {outcomes.length} secure</span>
+            Your goals <span className="count">{secureCount} of {outcomes.length} understood</span>
           </h2>
+          <span className="goal-bars" aria-hidden="true">
+            {outcomes.map((o) => (
+              <span key={o.id} className={`goal-bar level-${o.level}`} />
+            ))}
+          </span>
         </summary>
         <ul>
           {outcomes.map((o) => (
@@ -30,9 +36,17 @@ export default function ProgressPanel({ outcomes, focusId, justSecured }: Props)
               key={o.id}
               className={`outcome level-${o.level} ${o.id === focusId ? 'focus' : ''} ${o.id === justSecured ? 'just-secured' : ''}`}
             >
-              <span className="pill">{LEVEL_LABEL[o.level]}</span>
-              <span>{o.text}</span>
-              {o.level === 'secure' && o.evidence && <span className="evidence">You said: “{o.evidence}”</span>}
+              <span className="level-ring" aria-hidden="true">
+                {LEVEL_ICON[o.level]}
+              </span>
+              <span className="outcome-body">
+                <span className="outcome-text">{o.text}</span>
+                <span className="level-label">
+                  {LEVEL_LABEL[o.level]}
+                  {o.id === focusId && ' · working on now'}
+                </span>
+                {o.level === 'secure' && o.evidence && <span className="evidence">You said: “{o.evidence}”</span>}
+              </span>
             </li>
           ))}
         </ul>
