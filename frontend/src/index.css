@@ -8,6 +8,7 @@
   --chip-gradient: linear-gradient(90deg, #4a90e2, #6172e8, #a78bfa);
   --bar: #4a90e2;
   --accent: #f0a848;
+  --leaf: #5fb36a; /* the green parts in a plant cell picture (decorative) */
   --text: #e8f4fd;
   --text-muted: #c3d3ee; /* 10:1 on --panel, 8.3:1 on --bg */
   /* Light report card for parents */
@@ -444,3 +445,19 @@ input {
 @media (prefers-reduced-motion: no-preference) {
   .onion-cell, .onion-dot { transition: fill 0.2s, stroke 0.2s; }
 }
+/* D27: the picked answer outlines the picture(s) it's about, or the part it names. */
+.cell-comparison .onion-cells { outline: 3px solid transparent; outline-offset: -3px; }
+.cell-comparison figure.picked .onion-cells { outline-color: var(--accent); }
+.part-picture[data-picked="membrane"] .part-membrane,
+.part-picture[data-picked="nucleus"] .part-nucleus,
+.part-picture[data-picked="mitochondria"] .part-mitochondria .onion-cell,
+.part-picture[data-picked="wall"] .part-wall { stroke: var(--accent); stroke-width: 4; }
+.part-green { fill: var(--leaf); }
+.part-picture[data-picked="green"] .part-green { stroke: var(--accent); stroke-width: 2.5; }
+.mito-fold, .nerve-line { fill: none; stroke: var(--text-muted); stroke-width: 2; stroke-linecap: round; }
+/* Long choices wrap instead of pushing the page sideways; comparison pictures stack on phones. */
+.chat-activity-features .label-chip { flex: 0 1 auto; max-width: 100%; white-space: normal; text-align: left; }
+@media (max-width: 480px) {
+  .cell-comparison { grid-template-columns: 1fr; }
+}
+.part-picture .part-wall, .part-picture[data-picked="wall"] .part-wall { stroke-width: 7; } /* a plant cell's wall is thick */

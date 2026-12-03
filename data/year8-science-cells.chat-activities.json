@@ -10,10 +10,20 @@
       "invitation": "look at a thin slice of onion",
       "recommend_when_misconception": "Only animals are made of cells",
       "features": [
-        { "id": "box", "label": "a little box shape" },
-        { "id": "lines", "label": "the lines between the boxes" },
-        { "id": "dot", "label": "a dark dot inside a box" }
-      ]
+        {
+          "id": "box",
+          "label": "a little box shape"
+        },
+        {
+          "id": "lines",
+          "label": "the lines between the boxes"
+        },
+        {
+          "id": "dot",
+          "label": "a dark dot inside a box"
+        }
+      ],
+      "tutor_note": "Don't say what the shapes are (for example, don't call them cells): the student should work that out."
     },
     {
       "id": "onion-and-cheek",
@@ -38,6 +48,125 @@
           "id": "shared-dots",
           "label": "the dark dots in both samples",
           "follow_up": "Where do you see the dark dots in each sample?"
+        }
+      ],
+      "tutor_note": "Don't say what the shapes are (for example, don't call them cells): the student should work that out."
+    }
+  ],
+  "LO2": [
+    {
+      "id": "yeast-and-onion",
+      "label": "Compare yeast and onion",
+      "review_label": "Reopen yeast and onion",
+      "view": "yeast-onion",
+      "description": "two microscope views side by side. Yeast: a single oval cell with a dark dot inside and a small bud on one side, with empty space all around it. Onion: a small piece cut from an onion, many box-like cells packed together, with cells cut off at every edge because the piece continues beyond the frame",
+      "look_for": "One picture shows a whole living thing. The other shows only part of one. Which is which?",
+      "invitation": "compare a yeast cell with a small piece of onion",
+      "tutor_note": "If their choice is wrong, don't correct it: ask one question that sends them back to the picture. If it's right and they gave a reason, ask them for an everyday example of each kind of living thing. Don't introduce the words unicellular or multicellular yourself: if they need them, help them work the words out.",
+      "features": [
+        {
+          "id": "yeast-whole",
+          "label": "The yeast is a whole living thing",
+          "follow_up": "What in the picture makes you think the yeast is complete on its own?"
+        },
+        {
+          "id": "onion-whole",
+          "label": "The onion piece is a whole living thing",
+          "follow_up": "Look at the edges of the onion piece. What do they tell you about where it came from?"
+        },
+        {
+          "id": "both-whole",
+          "label": "Both are whole living things",
+          "follow_up": "If you zoomed out from each picture, what would you expect to see around it?"
+        }
+      ]
+    }
+  ],
+  "LO3": [
+    {
+      "id": "cell-trouble",
+      "label": "Investigate a cell in trouble",
+      "review_label": "Reopen the cell in trouble",
+      "view": "animal-cell",
+      "description": "a simple animal cell: a thin outer boundary, a round nucleus in the middle, and a few small bean-shaped mitochondria. The problem given: this cell is having trouble controlling what goes in and out",
+      "look_for": "This cell is having trouble controlling what goes in and out. Which part would you examine first?",
+      "invitation": "look into a problem cell",
+      "tutor_note": "If they chose the outer boundary (the cell membrane) and gave a reason, stay with the membrane: ask how it might decide what gets in and out. If they chose another part, don't correct them: ask what that part's job is, and whether that job would explain trouble with what goes in and out. Don't list the jobs of the parts yourself.",
+      "features": [
+        {
+          "id": "membrane",
+          "label": "The thin outer layer",
+          "follow_up": "What do you think that outer layer does that would matter here?"
+        },
+        {
+          "id": "nucleus",
+          "label": "The round part in the middle",
+          "follow_up": "What job do you think the round part in the middle does?"
+        },
+        {
+          "id": "mitochondria",
+          "label": "The small bean shapes",
+          "follow_up": "What do you think the bean shapes do for the cell?"
+        }
+      ]
+    }
+  ],
+  "LO4": [
+    {
+      "id": "leaf-and-cheek",
+      "label": "Compare a leaf cell and a cheek cell",
+      "review_label": "Reopen leaf and cheek cells",
+      "view": "leaf-cheek",
+      "description": "two cells side by side. Leaf cell: a boxy shape with a thick stiff outer wall, a thin layer just inside it, a nucleus, and several small green ovals. Cheek cell: a soft, rounded irregular shape with a thin outer layer and a nucleus, and no green ovals",
+      "look_for": "One of these cells can use light to make sugar. Which one, and what in the picture made you choose it?",
+      "invitation": "compare a leaf cell with a cell from the inside of a cheek",
+      "recommend_when_misconception": "The cell wall and cell membrane are the same thing",
+      "tutor_note": "Respond to which cell they chose and the part they pointed to. If they seem to mix up the wall and the green parts (for example, saying the thick wall lets it use light), ask one focused follow-up comparing what each of those two parts does. Don't name chloroplasts or say what the wall does unless the student has.",
+      "features": [
+        {
+          "id": "green",
+          "label": "The leaf cell: its small green parts",
+          "follow_up": "Why might those green parts matter for using light?"
+        },
+        {
+          "id": "wall",
+          "label": "The leaf cell: its thick outer wall",
+          "follow_up": "What do you think a thick, stiff wall does for a plant cell?"
+        },
+        {
+          "id": "cheek",
+          "label": "The cheek cell: its soft round shape",
+          "follow_up": "What would a cell need inside it to use light?"
+        }
+      ]
+    }
+  ],
+  "LO5": [
+    {
+      "id": "nerve-shapes",
+      "label": "Compare two nerve cell shapes",
+      "review_label": "Reopen the nerve cell shapes",
+      "view": "nerve-shapes",
+      "description": "two possible nerve cell shapes side by side. A: a cell body with short branches and a short extension. B: the same kind of cell body with short branches and one very long extension",
+      "look_for": "A signal has to travel from your toe to your spine. Which shape would suit that job?",
+      "invitation": "compare two possible shapes for a nerve cell",
+      "recommend_when_misconception": "All cells in the body look the same",
+      "tutor_note": "Respond to the shape they chose and what about it they said helps. If they chose the short one, don't correct them: ask what would happen to the signal over a long distance. If they chose the long one with a reason, ask them how another cell's shape (for example a red blood cell) might suit its job.",
+      "features": [
+        {
+          "id": "short",
+          "label": "A: the short one",
+          "follow_up": "How would the signal get all the way from your toe with a short cell?"
+        },
+        {
+          "id": "long",
+          "label": "B: the long one",
+          "follow_up": "What about the long shape helps over a long distance?"
+        },
+        {
+          "id": "either",
+          "label": "Either would work",
+          "follow_up": "Does the length of the cell change anything for a signal travelling a long way?"
         }
       ]
     }

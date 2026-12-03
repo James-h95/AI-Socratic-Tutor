@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { ChatActivityData } from '../lib/api'
 
 type Props = {
@@ -71,6 +72,42 @@ export function ActivityReview({ activity, observation }: { activity: ChatActivi
 
 function ActivityIllustration({ view, picked }: { view: ChatActivityData['view']; picked: string | null }) {
   if (view === 'onion-cells') return <OnionCells picked={picked} />
+  // Side-by-side pictures: the figure(s) the picked answer is about get a gold outline.
+  // Captions only name what's shown; the student works out the rest.
+  if (view === 'yeast-onion') {
+    return (
+      <Comparison
+        picked={picked}
+        figures={[
+          { caption: 'Yeast', pickedBy: ['yeast-whole', 'both-whole'], picture: <YeastCell /> },
+          { caption: 'Onion', pickedBy: ['onion-whole', 'both-whole'], picture: <OnionCells picked={null} /> },
+        ]}
+      />
+    )
+  }
+  if (view === 'animal-cell') return <AnimalCell picked={picked} />
+  if (view === 'leaf-cheek') {
+    return (
+      <Comparison
+        picked={picked}
+        figures={[
+          { caption: 'Leaf cell', pickedBy: [], picture: <LeafCell picked={picked} /> },
+          { caption: 'Cheek cell', pickedBy: ['cheek'], picture: <CheekCell /> },
+        ]}
+      />
+    )
+  }
+  if (view === 'nerve-shapes') {
+    return (
+      <Comparison
+        picked={picked}
+        figures={[
+          { caption: 'A', pickedBy: ['short', 'either'], picture: <NerveCell long={false} /> },
+          { caption: 'B', pickedBy: ['long', 'either'], picture: <NerveCell long /> },
+        ]}
+      />
+    )
+  }
   if (view !== 'cell-comparison') return null
   return (
     <div className="cell-comparison" data-picked={picked ?? ''}>
@@ -108,6 +145,84 @@ function OnionCells({ picked }: { picked: string | null }) {
           )
         }),
       )}
+    </svg>
+  )
+}
+
+function YeastCell() {
+  return (
+    <svg className="onion-cells" viewBox="0 0 240 114" role="img" aria-label="Yeast diagram. One oval outline with a dark dot inside and a small bump on one side, with empty space all around it.">
+      <ellipse className="onion-cell" cx="112" cy="60" rx="34" ry="26" />
+      <ellipse className="onion-cell" cx="148" cy="36" rx="11" ry="9" />
+      <circle className="onion-dot" cx="106" cy="62" r="6" />
+    </svg>
+  )
+}
+
+type Figure = { caption: string; pickedBy: string[]; picture: ReactNode }
+
+function Comparison({ picked, figures }: { picked: string | null; figures: Figure[] }) {
+  return (
+    <div className="cell-comparison">
+      {figures.map((figure) => (
+        <figure key={figure.caption} className={picked && figure.pickedBy.includes(picked) ? 'picked' : undefined}>
+          <figcaption>{figure.caption}</figcaption>
+          {figure.picture}
+        </figure>
+      ))}
+    </div>
+  )
+}
+
+// LO3: a simple animal cell. The picked part is outlined in gold.
+function AnimalCell({ picked }: { picked: string | null }) {
+  return (
+    <svg className="onion-cells part-picture" data-picked={picked ?? ''} viewBox="0 0 240 114" role="img" aria-label="Animal cell diagram. A thin outer layer, a round part in the middle, and a few small bean shapes.">
+      <ellipse className="onion-cell part-membrane" cx="120" cy="57" rx="100" ry="48" />
+      <circle className="onion-cell part-nucleus" cx="120" cy="57" r="17" />
+      <circle className="onion-dot" cx="120" cy="57" r="5" />
+      {[[62, 40, -20], [70, 78, 15], [175, 38, 25], [176, 78, -10]].map(([x, y, turn]) => (
+        <g key={`${x}-${y}`} className="part-mitochondria" transform={`rotate(${turn} ${x} ${y})`}>
+          <ellipse className="onion-cell" cx={x} cy={y} rx="15" ry="7" />
+          <path className="mito-fold" d={`M${x - 10} ${y} q5 -5 6.5 0 t6.5 0 t6.5 0`} />
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+// LO4: a boxy plant cell with a thick wall and green parts (chloroplasts, unnamed).
+function LeafCell({ picked }: { picked: string | null }) {
+  return (
+    <svg className="onion-cells part-picture" data-picked={picked ?? ''} viewBox="0 0 240 114" role="img" aria-label="Leaf cell diagram. A boxy cell with a thick outer wall, a thin layer inside it, a round part, and small green ovals.">
+      <rect className="onion-cell part-wall" x="44" y="6" width="152" height="102" rx="6" />
+      <rect className="onion-cell" x="54" y="16" width="132" height="82" rx="4" />
+      <circle className="onion-dot" cx="150" cy="58" r="7" />
+      {[[74, 32], [100, 28], [80, 60], [104, 80], [128, 34], [74, 84], [166, 86]].map(([x, y]) => (
+        <ellipse key={`${x}-${y}`} className="part-green" cx={x} cy={y} rx="9" ry="5" />
+      ))}
+    </svg>
+  )
+}
+
+function CheekCell() {
+  return (
+    <svg className="onion-cells" viewBox="0 0 240 114" role="img" aria-label="Cheek cell diagram. A soft, rounded, uneven outline with a round part inside.">
+      <path className="onion-cell" d="M70 30 Q95 6 135 14 Q178 18 186 50 Q192 84 158 98 Q118 112 84 98 Q52 86 54 58 Q56 40 70 30Z" />
+      <circle className="onion-dot" cx="118" cy="56" r="7" />
+    </svg>
+  )
+}
+
+// LO5: the same nerve cell body with a short or a long extension.
+function NerveCell({ long }: { long: boolean }) {
+  const end = long ? 218 : 104
+  return (
+    <svg className="onion-cells" viewBox="0 0 240 114" role="img" aria-label={`Nerve cell diagram with ${long ? 'one very long' : 'a short'} extension.`}>
+      <path className="nerve-line" d="M34 57 L14 34 M34 57 L10 60 M34 57 L18 84 M34 57 L40 26" />
+      <path className="nerve-line" d={`M44 57 L${end} 57 M${end} 57 L${end + 8} 48 M${end} 57 L${end + 8} 66`} />
+      <circle className="onion-cell" cx="36" cy="57" r="13" />
+      <circle className="onion-dot" cx="36" cy="57" r="5" />
     </svg>
   )
 }

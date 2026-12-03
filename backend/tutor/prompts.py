@@ -96,7 +96,7 @@ def _turn_instructions(focus: Outcome | None, opening: bool, guidance: TurnGuida
             "using the student's name, then one open question about what they already think. "
             "Use the focus to choose the subject of the question. Keep the learning outcome itself "
             "out of the reply, even as a quote or a premise in the question. "
-            "Leave out definitions, facts, examples, and hints until the student replies. "
+            "Leave out definitions, facts, examples, hints, and activities until the student replies. "
             "Follow this format, using the actual student's name and topic: "
             '"Hi Alex! What comes to mind when you hear the word friction in science?"'
         )
@@ -115,7 +115,8 @@ def _turn_instructions(focus: Outcome | None, opening: bool, guidance: TurnGuida
     if guidance.just_secured:
         lines.append(
             f"The student has just shown they understand: {guidance.just_secured.text}. "
-            "Tell them specifically what they got right in one sentence, then move on to the focus."
+            "Tell them specifically what they got right in one sentence, then introduce the new focus "
+            "with a question they can answer in chat. Save pictures and activities for later."
         )
     for m in guidance.misconceptions:
         lines.append(
@@ -125,17 +126,21 @@ def _turn_instructions(focus: Outcome | None, opening: bool, guidance: TurnGuida
     if guidance.activity and guidance.observation:
         lines.append(
             f"The student just looked at {guidance.activity.description} and tapped: \"{guidance.observation}\". "
-            "Respond to that specific observation and what they wrote about it. "
+            "Respond to their specific choice and what they wrote about it. "
             "If a next activity is available, use their observation to lead into the invitation below. "
-            "Otherwise ask one question that builds on it. "
-            "Don't point out other parts of the picture, and don't say what the shapes are (for example, don't call them cells): "
-            "the student should work that out."
+            "Otherwise ask one useful question that builds on it. "
+            "Don't say their choice is right unless they gave a reason, and then confirm only the part that's right. "
+            "Don't point out other parts of the picture: let the student find them. "
+            + guidance.activity.tutor_note
         )
     if guidance.recommend_activity:
         lines.append(
-            f"In one natural sentence, invite the student to {guidance.recommend_activity.invitation} with you "
-            f'(a "{guidance.recommend_activity.label}" button will appear under your message; they can also just keep typing). '
-            "Don't say what they will see in it. This replaces your usual question, so don't ask another one."
+            f"In one short setup sentence that connects to what the student just said, invite them to {guidance.recommend_activity.invitation}. "
+            f'A "{guidance.recommend_activity.label}" button will appear under your message. Opening it is optional. '
+            "Ask one open-ended question about the same idea that the student can answer in chat even if they leave the activity closed. "
+            "Ask them to make a prediction or explain their reasoning. Avoid yes/no questions and wording that suggests an answer. "
+            "Don't describe what's in it or hint at what it will show them: they should find that out by looking. "
+            "Phrase the invitation as a statement so there is only one question to answer."
         )
     elif guidance.needs_bigger_hint:
         lines.append(

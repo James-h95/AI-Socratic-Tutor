@@ -82,6 +82,7 @@ class ChatActivity(BaseModel):
     description: str  # what the picture shows, for the tutor's prompt only
     look_for: str  # the one thing the student is asked to look for
     invitation: str = "look at the picture"  # wording for the tutor's invitation
+    tutor_note: str = ""  # extra guidance for the tutor's reply after the student uses it (prompt only)
     recommend_when_misconception: str | None = None  # the tutor suggests it when the student shows this
     features: list[ActivityFeature] = Field(min_length=1)
 

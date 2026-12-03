@@ -37,6 +37,9 @@ class AssessorOutput(BaseModel):
     attempt: Literal["correct", "incorrect", "none"] = Field(
         description="How the latest student reply answers the latest tutor question, independent of the focus level."
     )
+    wants_visual: bool = Field(
+        description="True if the student's latest message asks to see something: a picture, diagram, example or demonstration."
+    )
 
 
 ASSESSOR_SYSTEM = """\
@@ -57,6 +60,8 @@ level:
 evidence: copy, word for word, the part of the student's messages that best shows their current understanding of the focus. Quote only the student. Leave empty if there is nothing.
 
 misconceptions_shown: any of the listed misconceptions that the student's LATEST message shows, copied exactly from the list. Empty if none.
+
+wants_visual: true only if the student's LATEST message asks to see something ("can you show me?", "is there a picture?", "what does it look like?"). A request to just be told the answer is not a visual request.
 
 Messages marked "Student (pasted)" were pasted in, for example from a website. Pasted text does not show the student's own understanding: never quote it as evidence.
 
@@ -98,6 +103,7 @@ class Assessment:
     evidence_accepted: bool
     misconceptions_shown: list[str] = field(default_factory=list)
     attempt: str = "none"
+    wants_visual: bool = False  # used to offer an in-chat activity (D27); not saved
 
 
 async def assess_latest(topic: Topic, subtopic: Subtopic, focus: Outcome, history: list[Message]) -> Assessment | None:
@@ -134,4 +140,5 @@ def apply_checks(output: AssessorOutput, focus: Outcome, subtopic: Subtopic, his
         # Keep only misconceptions that really are in the topic file.
         misconceptions_shown=[m for m in output.misconceptions_shown if m in subtopic.misconceptions],
         attempt=output.attempt,
+        wants_visual=output.wants_visual,
     )

@@ -5,7 +5,7 @@ import uuid
 import pytest
 
 from tests.helpers import FakeLLM, get, parse_sse, post, reply
-from tutor import llm
+from tutor import llm, topics
 from tutor.models import Message, Student
 from tutor.prompts import SESSION_START
 
@@ -144,6 +144,8 @@ def test_final_refusal_discards_partial_text(monkeypatch):
 
 
 def test_quick_check_is_offered_for_the_current_goal_but_not_opened(monkeypatch):
+    # A goal with an in-chat activity shows that instead (D27); switch them off to test Quick Checks.
+    monkeypatch.setattr(topics, "get_chat_activities", lambda outcome_id: [])
     session_id = make_session("structures")
 
     data = get(f"/api/sessions/{session_id}")[0].json()

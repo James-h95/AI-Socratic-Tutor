@@ -348,6 +348,10 @@ def _next_chat_activity(activities: list[topics.ChatActivity], used: set[str]) -
     return next((activity for activity in activities if activity.id not in used), None)
 
 
+def _has_assessed_reply(assessments: list[OutcomeAssessment], outcome_id: str) -> bool:
+    return any(assessment.outcome_id == outcome_id for assessment in assessments)
+
+
 @api.get("/sessions/{session_id}", response=SessionOut)
 async def get_session(request, session_id: uuid.UUID):
     """Everything the UI needs to show (or resume) a session."""
@@ -355,12 +359,13 @@ async def get_session(request, session_id: uuid.UUID):
     statuses = outcome_statuses(subtopic, assessments)
     focus = topics.target_outcome(subtopic, secure_ids(statuses))
     superseded = await _session_is_superseded(session)
-    # Always available for the current goal (students can choose to tap instead of type);
-    # suggested, i.e. opened for them, after 3 misses in a row.
     active = session.status == Session.Status.ACTIVE and not superseded and focus is not None
     used = _used_chat_activity_ids(history)
     activities = topics.get_chat_activities(focus.id) if active else []
-    activity = _next_chat_activity(activities, used)
+    # Give the student a chance to answer the opening question on each goal before showing a shortcut.
+    activity = None
+    if activities and _has_assessed_reply(assessments, focus.id):
+        activity = _next_chat_activity(activities, used)
     # The in-chat activity replaces the Quick Check for its goal, so it isn't offered twice.
     quick_check = topics.get_quick_check(focus.id) if active and not activities else None
     suggested = bool(quick_check) and needs_bigger_hint(assessments, focus.id)
@@ -436,7 +441,7 @@ async def send_message(request, session_id: uuid.UUID, payload: StudentMessageIn
         activity, feature = None, None
         if payload.observation is not None and not existing:
             focus = topics.target_outcome(subtopic, secure_ids(outcome_statuses(subtopic, assessments)))
-            activities = topics.get_chat_activities(focus.id) if focus else []
+            activities = topics.get_chat_activities(focus.id) if focus and _has_assessed_reply(assessments, focus.id) else []
             activity = _next_chat_activity(activities, _used_chat_activity_ids(history))
             feature = activity.feature(payload.observation) if activity else None
             if feature is None:
@@ -566,7 +571,8 @@ async def _assess_then_reply(session, subtopic: Subtopic, history, assessments, 
     if focus is not None:
         result = await assess_latest(topic, subtopic, focus, history)
         if result is not None:  # None: assessor failed, carry on with the last known progress
-            saved = await OutcomeAssessment.objects.acreate(session=session, message=student_message, **asdict(result))
+            fields = {k: v for k, v in asdict(result).items() if k != "wants_visual"}  # used below, not saved
+            saved = await OutcomeAssessment.objects.acreate(session=session, message=student_message, **fields)
             assessments.append(saved)
             after = outcome_statuses(subtopic, assessments)
             next_focus = topics.target_outcome(subtopic, secure_ids(after))
@@ -578,7 +584,8 @@ async def _assess_then_reply(session, subtopic: Subtopic, history, assessments, 
                     and needs_bigger_hint(assessments, focus.id)
                 ),
                 recommend_activity=_activity_to_recommend(
-                    focus, next_focus, result.misconceptions_shown, history, assessments, student_message
+                    focus, next_focus, result.misconceptions_shown, history, assessments, student_message,
+                    wants_visual=result.wants_visual,
                 ),
             )
             yield format_event("assessment", {
@@ -601,10 +608,12 @@ async def _assess_then_reply(session, subtopic: Subtopic, history, assessments, 
 MISSES_BEFORE_ACTIVITY = 2  # one turn before the 3-miss Quick Check / bigger-hint rule
 
 
-def _activity_to_recommend(focus, next_focus, misconceptions_shown, history, assessments, student_message):
+def _activity_to_recommend(
+    focus, next_focus, misconceptions_shown, history, assessments, student_message, wants_visual=False
+):
     """
     Offer each activity once, when a student on the same goal shows the misconception,
-    misses twice, or has just used the preceding activity.
+    misses twice, asks to see something, or has just used the preceding activity.
     """
     if next_focus is None or next_focus.id != focus.id:
         return None
@@ -617,7 +626,7 @@ def _activity_to_recommend(focus, next_focus, misconceptions_shown, history, ass
         return activity
     shown = activity.recommend_when_misconception in misconceptions_shown
     stuck = misses_in_a_row(assessments, focus.id) >= MISSES_BEFORE_ACTIVITY
-    return activity if shown or stuck else None
+    return activity if shown or stuck or wants_visual else None
 
 
 async def _reply_events(session, subtopic: Subtopic, history, assessments, guidance: TurnGuidance | None = None):

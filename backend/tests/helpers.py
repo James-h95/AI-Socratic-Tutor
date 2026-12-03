@@ -79,8 +79,11 @@ class FakeAssessor:
         return schema(**verdict)
 
 
-def verdict(level="partly", evidence="", attempt="none", misconceptions=()):
-    return {"level": level, "evidence": evidence, "attempt": attempt, "misconceptions_shown": list(misconceptions)}
+def verdict(level="partly", evidence="", attempt="none", misconceptions=(), wants_visual=False):
+    return {
+        "level": level, "evidence": evidence, "attempt": attempt,
+        "misconceptions_shown": list(misconceptions), "wants_visual": wants_visual,
+    }
 
 
 def started_session(monkeypatch, subtopic="basic-unit"):
