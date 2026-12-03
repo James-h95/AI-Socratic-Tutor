@@ -222,7 +222,10 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
 
       <section className="chat">
         <div className="chat-header">
-          <h1 className="section-title">{session.subtopic_title}</h1>
+          <div className="section-title">
+            <p className="kicker">{session.topic_title}</p>
+            <h1>{session.subtopic_title}</h1>
+          </div>
           {active && (
             <button className="btn secondary" onClick={endNow} disabled={busy}>
               End session

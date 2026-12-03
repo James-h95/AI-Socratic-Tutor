@@ -140,6 +140,7 @@ class SessionOut(Schema):
     status: str
     superseded: bool  # an older unfinished attempt after this topic was completed
     student_name: str
+    topic_title: str  # e.g. "Cells", so every screen says what the student is working on
     subtopic_id: str
     subtopic_title: str
     focus_outcome_id: str | None
@@ -340,6 +341,7 @@ async def get_session(request, session_id: uuid.UUID):
         "status": session.status,
         "superseded": superseded,
         "student_name": session.student.display_name,
+        "topic_title": topics.get_topic().topic,
         "subtopic_id": subtopic.id,
         "subtopic_title": subtopic.title,
         "focus_outcome_id": focus.id if focus else None,
@@ -652,6 +654,8 @@ class RookieActivityOut(Schema):
 
 
 class RookieOut(Schema):
+    topic_title: str
+    subtopic_title: str
     available: bool  # the session is completed and the subtopic has a misconception to teach
     stars: StarsOut  # best across every attempt
     attempt: RookieAttemptOut | None  # the latest attempt
@@ -688,6 +692,8 @@ async def get_rookie(request, session_id: uuid.UUID):
         if current else None
     )
     return {
+        "topic_title": topics.get_topic().topic,
+        "subtopic_title": subtopic.title,
         "available": rookie.is_available(session, subtopic),
         "stars": _stars_payload(rookie.session_stars(session, attempts)),
         "attempt": attempt,

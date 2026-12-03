@@ -51,6 +51,8 @@ def test_pat_introduces_the_authored_activity_and_the_answer_stays_on_the_server
     assert "ask about ONE new example" not in pat.calls[0][0]  # not a made-up example
     data = get(f"/api/sessions/{session_id}/rookie")[0].json()
     assert data["attempt"]["stage"] == "apply"
+    assert (data["topic_title"], data["subtopic_title"]) == ("Cells", "Cell structures")  # shown above the title
+    assert get(f"/api/sessions/{session_id}")[0].json()["topic_title"] == "Cells"
     assert data["activity"]["diagram"] == "plant-cell"
     assert data["activity"]["start"] == PAT_LABELS
     assert "answer" not in data["activity"]

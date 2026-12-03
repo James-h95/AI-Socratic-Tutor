@@ -26,6 +26,7 @@ export type SessionData = {
   status: 'active' | 'completed' | 'stopped'
   superseded: boolean
   student_name: string
+  topic_title: string // e.g. "Cells"
   subtopic_id: string
   subtopic_title: string
   focus_outcome_id: string | null
@@ -136,6 +137,8 @@ export type RookieActivity = {
 }
 
 export type RookieData = {
+  topic_title: string
+  subtopic_title: string
   available: boolean
   stars: Stars // best across every attempt
   attempt: { id: number; stage: RookieStage; messages: RookieMessage[]; activity_answer: Labels | null } | null

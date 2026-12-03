@@ -159,7 +159,12 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
 
       <section className="chat">
         <div className="chat-header">
-          <h1 className="section-title">Teach the Rookie</h1>
+          <div className="section-title">
+            <p className="kicker">
+              {data.topic_title} · {data.subtopic_title}
+            </p>
+            <h1>Teach the Rookie</h1>
+          </div>
           {attempt && !busy && messages.length > 1 && (
             <button className="btn secondary" onClick={startAttempt}>
               Start over

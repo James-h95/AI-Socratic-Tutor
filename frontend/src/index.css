@@ -155,6 +155,8 @@ input {
 
 /* --- M4: end session, parent report card ------------------------------------ */
 .chat-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+/* "CELLS" above the screen's title, so every view says which topic and subtopic this is. */
+.chat-header .section-title h1 { margin: 0.15rem 0 0; }
 .btn.secondary { background: transparent; border: 2px solid var(--primary-2); }
 .done .actions, .report-actions, .session-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
