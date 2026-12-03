@@ -19,7 +19,7 @@ Browser (React)  ──POST──▶  Django (async, uvicorn)  ──▶  Anthro
 - The tutor's reply streams to the browser in chunks over Server-Sent Events, read from a `fetch` POST (`EventSource` only supports GET).
 - `backend/tutor/llm.py` is the only code that talks to the model. It turns SDK errors into one app-level error with a "retryable" flag, and tests replace it with a fake, so the test suite never calls the real API.
 
-## Key design decisions
+## Key design points
 
 - **Two model calls per turn.** A cheaper assessor model first judges the student's message and returns structured JSON (understanding level, evidence quote, misconceptions, attempt) validated against a schema. The tutor model then streams its reply, already knowing the new progress, so it can confirm and move on in the same turn. The current Sonnet model also rejects forced tool calls, so asking the tutor to end every reply with a tool call wouldn't be guaranteed. `scripts/check_forced_tool_choice.py` checks this.
 - **The server picks the outcome** being worked on: the first one in the subtopic that isn't secure yet. Predictable and testable.
@@ -100,7 +100,7 @@ backend/.venv/bin/python evals/run.py --case rookie-teach
 
 The seven cases run through the same Django endpoints as the app, using a temporary SQLite database. Six cover the tutor: the opening, “just tell me”, prompt injection, three wrong answers, off-topic replies, and an oversized paste. One covers Teach the Rookie: a bare “you're wrong” must earn no star, a correct reason must earn the teach star, and the Rookie must never explain the science itself. The configured models make real API calls. An assessor-model grading pass flags answer leakage, tone, and case-specific behaviour. The script prints the transcripts and flags for human review. Exit codes are `0` for all pass, `1` for behaviour failures, and `2` for run errors.
 
-## Notes
+## NOTES
 
 ### 1. My top five issues in Valearnis (ranked)
 

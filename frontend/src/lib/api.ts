@@ -127,9 +127,11 @@ export type Labels = Record<string, string> // slot id -> label
 
 /** The "Use it" activity (D26): Pat's mixed-up labels to fix. The answer stays on the server. */
 export type RookieActivity = {
+  mode: 'swap' | 'choose' // swap two labels, or pick one of `options` for each slot
+  options: string[]
   diagram: string | null // a picture the UI knows how to draw, e.g. "plant-cell"
   question: string
-  slots: { id: string; name: string }[]
+  slots: { id: string; name: string; view: string | null }[]
   start: Labels
 }
 

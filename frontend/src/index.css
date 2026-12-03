@@ -381,6 +381,17 @@ input {
 .label-fix li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .label-fix-slot { display: flex; align-items: center; gap: 0.5rem; font-size: 0.95rem; flex: 1; min-width: 0; }
 .label-chip { flex: none; }
+.label-fix-options { display: flex; flex-wrap: wrap; gap: 0.4rem; flex: none; }
+/* Sorting has two buttons per item: they drop under the name when there isn't room beside it. */
+.label-fix li.mode-choose { flex-wrap: wrap; row-gap: 0.4rem; }
+.label-fix li.mode-choose .label-fix-slot { flex: 1 1 10rem; }
+.label-fix-view { flex: none; width: 2.75rem; height: 2.75rem; }
+.label-fix-view svg { width: 100%; height: 100%; }
+.pic-cell { fill: var(--panel); stroke: var(--text); stroke-width: 2; }
+.pic-nucleus { fill: var(--primary-2); stroke: var(--text); stroke-width: 1.5; }
+.pic-dimple { fill: var(--bg); stroke: var(--text-muted); stroke-width: 1.5; }
+.pic-plant { fill: var(--panel); stroke: var(--text); stroke-width: 2; }
+.pic-line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
 .label-fix-number {
   display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; flex: none;
   border: 2px solid var(--text); border-radius: 50%; font-size: 0.8rem; font-weight: 700;

@@ -131,12 +131,62 @@ def test_labels_are_rejected_before_pat_is_convinced(monkeypatch):
 
 
 def test_subtopics_without_an_activity_keep_the_text_follow_up(monkeypatch):
-    session_id = started_session(monkeypatch)  # basic-unit: no activity authored
+    monkeypatch.setattr(topics, "get_rookie_activity", lambda subtopic_id: None)
+    session_id, pat = convinced_pat(monkeypatch)
+
+    assert "ask about ONE new example" in pat.calls[0][0]
+    assert get(f"/api/sessions/{session_id}/rookie")[0].json()["activity"] is None
+    assert send(session_id, "here", FIXED)[0].status_code == 422  # no activity, so no labels
+
+
+def completed_with_pat_convinced(monkeypatch, subtopic, reason):
+    session_id = started_session(monkeypatch, subtopic=subtopic)
     Session.objects.filter(id=session_id).update(status="completed")
+    post(f"/api/sessions/{session_id}/rookie/attempts")
+    monkeypatch.setattr(llm, "stream_reply", reply("Hi, I'm Pat!"))
+    post(f"/api/sessions/{session_id}/rookie/turn")
+    monkeypatch.setattr(llm, "assess", FakeAssessor(judged(convinced=True, reason=reason, feedback="Nice.")))
+    monkeypatch.setattr(llm, "stream_reply", reply("Oh! Can you fix this?"))
+    send(session_id, reason)
+    return session_id
 
-    data = get(f"/api/sessions/{session_id}/rookie")[0].json()
 
-    assert data["activity"] is None
+def test_sorting_activity_picks_one_group_per_living_thing(monkeypatch):
+    session_id = completed_with_pat_convinced(
+        monkeypatch, "basic-unit", "plants are alive too and every living thing is made of cells, even tiny ones"
+    )
+    activity = get(f"/api/sessions/{session_id}/rookie")[0].json()["activity"]
+    assert activity["mode"] == "choose" and activity["options"] == ["One cell", "Many cells"]
+    assert activity["start"] == {"yeast": "Many cells", "onion": "Many cells"}  # Pat put them in the same group
+
+    assert send(session_id, "here", {"yeast": "Three cells", "onion": "Many cells"})[0].status_code == 422
+    explain = "yeast is just one cell but that one cell does everything to stay alive, the onion has loads of cells"
+    monkeypatch.setattr(llm, "assess", FakeAssessor(judged(applied=True, apply_quote=explain, feedback="Yes.")))
+    monkeypatch.setattr(llm, "stream_reply", reply("Thanks!"))
+
+    _, events = send(session_id, explain, {"yeast": "One cell", "onion": "Many cells"})
+
+    assert (events[0][1]["star"], events[0][1]["stars"]["count"]) == ("use", 3)
+
+
+def test_matching_activity_swaps_the_jobs(monkeypatch):
+    session_id = completed_with_pat_convinced(
+        monkeypatch, "specialised", "cells have different shapes because they do different jobs in the body"
+    )
+    activity = get(f"/api/sessions/{session_id}/rookie")[0].json()["activity"]
+    assert activity["mode"] == "swap"
+    explain = "the red blood cell is a squashed disc so it has lots of surface to pick up oxygen"
+    monkeypatch.setattr(llm, "assess", FakeAssessor(judged(applied=True, apply_quote=explain, feedback="Yes.")))
+    monkeypatch.setattr(llm, "stream_reply", reply("Thanks!"))
+
+    _, events = send(session_id, explain, {"red-blood": "Carries oxygen", "nerve": "Carries messages"})
+
+    assert events[0][1]["star"] == "use"
+
+
+def test_every_cells_subtopic_has_an_activity():
+    for subtopic in topics.get_topic().subtopics:
+        assert topics.get_rookie_activity(subtopic.id) is not None, subtopic.id
 
 
 def test_an_activity_must_start_mixed_up_and_use_the_same_labels():
@@ -148,3 +198,5 @@ def test_an_activity_must_start_mixed_up_and_use_the_same_labels():
         topics.RookieActivity(**base, start={"a": "1", "b": "2"}, answer={"a": "2", "b": "3"})
     with pytest.raises(ValidationError, match="every slot"):
         topics.RookieActivity(**base, start={"a": "1"}, answer={"a": "1"})
+    with pytest.raises(ValidationError, match="one of the options"):
+        topics.RookieActivity(**base, mode="choose", options=["1", "2"], start={"a": "1", "b": "1"}, answer={"a": "1", "b": "3"})

@@ -4,7 +4,7 @@ import type { Stars } from '../lib/api'
 const STAR_STEPS = [
   { key: 'understand', name: 'Understand it', needs: 'Show every goal in your own words' },
   { key: 'teach', name: 'Teach it', needs: "Correct the Rookie and explain why it's wrong" },
-  { key: 'use', name: 'Use it', needs: "Answer the Rookie's new example and say why" },
+  { key: 'use', name: 'Use it', needs: "Help Pat use the idea on a new example, and say why" },
 ] as const
 
 const QUOTE_WORDS = 20

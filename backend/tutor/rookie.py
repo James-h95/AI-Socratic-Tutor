@@ -9,8 +9,9 @@ misconceptions. The student earns stars by teaching it:
     ★★★  Use it          apply the idea to a new example the Rookie asks about
 
 If the subtopic has an authored activity (D26), the new example is fixed: Pat
-has mixed up the labels on a diagram, and "Use it" needs the labels fixed on
-screen (checked by code) AND a reason in the student's latest message (judged).
+has mixed something up on screen (labels on a diagram, a sort, a match), and
+"Use it" needs it fixed on screen (checked by code) AND a reason in the
+student's latest message (judged).
 
 As in the main tutor (D14), a judge model reads the student's message first,
 the server checks the quoted words with the same evidence check (evidence.py),
@@ -94,14 +95,14 @@ STAGE_INSTRUCTIONS = {
 ACTIVITY_INSTRUCTIONS = {
     "just_convinced": (
         "The student has convinced you. In one sentence, say what changed your mind, using their idea. "
-        "Then say you tried to use it: {pat_says} The diagram is on their screen now, so don't describe "
+        "Then say you tried to use it: {pat_says} It's on their screen now, so don't describe "
         "where each label should go. Ask them, in your own words: {question}"
     ),
     "not_applied": (
-        "You asked them to fix the labels on your diagram and explain. On their screen right now: {labels}. "
+        "You asked them to fix your mix-up on screen and explain. On their screen right now: {labels}. "
         "Don't say whether their labels are right (like a guess, a right label only counts with a reason), "
         "and never say which label goes where. If they haven't explained, ask how they decided which part is which. "
-        "If they explained but the labels don't match what they said, ask them to check the diagram matches their idea. "
+        "If they explained but the labels don't match what they said, ask them to check the screen matches their idea. "
         "Do not give the answer."
     ),
 }
@@ -198,7 +199,7 @@ Stage: {attempt.stage}
     if activity and attempt.stage == Stage.APPLY:
         answer = "; ".join(f"{slot.name}: {activity.answer[slot.id]}" for slot in activity.slots)
         prompt += f"""
-Pat's new example is a labelling activity on screen. Pat asked: "{activity.question}"
+Pat's new example is an activity on screen where the student fixes Pat's labels. Pat asked: "{activity.question}"
 Correct labels: {answer}. Right now {labels_status(activity, attempt)}.
 applied = true only if the labels are right AND the student's LATEST message explains why in their own words.
 apply_quote must come from that latest message.

@@ -1,4 +1,33 @@
 {
+  "basic-unit": {
+    "mode": "choose",
+    "options": [
+      "One cell",
+      "Many cells"
+    ],
+    "pat_says": "Pat tried to sort two living things by how many cells they have, but put yeast (a tiny fungus that makes bread rise) in the same \"Many cells\" group as an onion plant.",
+    "question": "Can you fix my sorting? Then tell me how yeast and an onion plant can both be living things.",
+    "slots": [
+      {
+        "id": "yeast",
+        "name": "Yeast (makes bread rise)",
+        "view": "yeast"
+      },
+      {
+        "id": "onion",
+        "name": "An onion plant",
+        "view": "onion"
+      }
+    ],
+    "start": {
+      "yeast": "Many cells",
+      "onion": "Many cells"
+    },
+    "answer": {
+      "yeast": "One cell",
+      "onion": "Many cells"
+    }
+  },
   "structures": {
     "diagram": "plant-cell",
     "pat_says": "Pat tried to use the idea by labelling a diagram of an onion cell, but swapped two labels: Pat put \"Cell membrane\" on the outer layer and \"Cell wall\" on the layer just inside it. Pat's \"Nucleus\" label is right.",
@@ -26,6 +55,30 @@
       "outer": "Cell wall",
       "inner": "Cell membrane",
       "centre": "Nucleus"
+    }
+  },
+  "specialised": {
+    "pat_says": "Pat tried to match two cells to their jobs and swapped them: Pat says the red blood cell carries messages around the body and the nerve cell carries oxygen.",
+    "question": "Can you fix my matches? Then tell me how one of these cells has a shape that helps it do its job.",
+    "slots": [
+      {
+        "id": "red-blood",
+        "name": "Red blood cell",
+        "view": "red-blood-cell"
+      },
+      {
+        "id": "nerve",
+        "name": "Nerve cell",
+        "view": "nerve-cell"
+      }
+    ],
+    "start": {
+      "red-blood": "Carries messages",
+      "nerve": "Carries oxygen"
+    },
+    "answer": {
+      "red-blood": "Carries oxygen",
+      "nerve": "Carries messages"
     }
   }
 }

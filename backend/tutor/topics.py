@@ -10,6 +10,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from django.conf import settings
+from typing import Literal
+
 from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
 
@@ -63,16 +65,21 @@ class QuickCheck(BaseModel):
 class ActivitySlot(BaseModel):
     id: str  # also where the frontend draws the label on a known diagram
     name: str  # plain words for the slot, so the activity works without a picture
+    view: str | None = None  # optional small picture hint (e.g. "yeast"); the UI ignores ones it doesn't know
 
 
 class RookieActivity(BaseModel):
     """
     Teach the Rookie's "Use it" step for one subtopic (D26), authored in a companion file.
 
-    Pat has put the labels on the slots in the wrong places (`start`). The student swaps
-    them into place (`answer`), then explains why. The answer never leaves the server.
+    Pat has put labels on the slots wrongly (`start`); the student puts them right
+    (`answer`), then explains why. The answer never leaves the server. Two ways to fix:
+      swap    tap two labels to swap them (labels on a diagram, matching cells to jobs)
+      choose  pick one of `options` for each slot (sorting things into groups)
     """
 
+    mode: Literal["swap", "choose"] = "swap"
+    options: list[str] = []  # "choose" only: the groups to pick from
     diagram: str | None = None  # optional picture hint for the frontend (e.g. "plant-cell")
     pat_says: str  # what Pat did with the idea (shown to Pat's prompt, not the student)
     question: str  # what Pat asks the student to fix and explain
@@ -85,15 +92,21 @@ class RookieActivity(BaseModel):
         slot_ids = {s.id for s in self.slots}
         if set(self.start) != slot_ids or set(self.answer) != slot_ids:
             raise ValueError("start and answer must give a label for every slot")
-        if sorted(self.start.values()) != sorted(self.answer.values()):
+        if self.mode == "swap" and sorted(self.start.values()) != sorted(self.answer.values()):
             raise ValueError("start and answer must use the same labels")
+        if self.mode == "choose" and not set(self.start.values()) | set(self.answer.values()) <= set(self.options):
+            raise ValueError("every label must be one of the options")
         if self.start == self.answer:
             raise ValueError("Pat's labels must start mixed up")
         return self
 
     def is_valid_answer(self, labels: dict[str, str]) -> bool:
-        """The same labels as Pat's, rearranged: anything else didn't come from the activity."""
-        return set(labels) == set(self.start) and sorted(labels.values()) == sorted(self.start.values())
+        """Something the activity could produce: Pat's labels rearranged, or one option per slot."""
+        if set(labels) != set(self.start):
+            return False
+        if self.mode == "choose":
+            return set(labels.values()) <= set(self.options)
+        return sorted(labels.values()) == sorted(self.start.values())
 
 
 @lru_cache(maxsize=1)

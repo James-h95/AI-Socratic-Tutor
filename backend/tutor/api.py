@@ -643,6 +643,8 @@ class RookieAttemptOut(Schema):
 class RookieActivityOut(Schema):
     """The "Use it" activity as the student sees it: Pat's labels, never the answer (D26)."""
 
+    mode: str  # "swap" or "choose"
+    options: list[str]  # "choose" only
     diagram: str | None
     question: str
     slots: list[topics.ActivitySlot]

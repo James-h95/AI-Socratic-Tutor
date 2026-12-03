@@ -12,6 +12,12 @@ from tutor import topics
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
+
+@pytest.fixture(autouse=True)
+def text_follow_up(monkeypatch):
+    """These tests cover Pat's text "Use it" follow-up: the one used when a subtopic has no activity (D26)."""
+    monkeypatch.setattr(topics, "get_rookie_activity", lambda subtopic_id: None)
+
 REASON = "plants are living things too and every living thing is made of cells"
 APPLIED = "yes a mushroom has cells because it is alive and all living things are made of cells"
 
