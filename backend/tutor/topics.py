@@ -60,6 +60,42 @@ class QuickCheck(BaseModel):
     choices: list[QuickCheckChoice] = Field(min_length=2)
 
 
+class ActivitySlot(BaseModel):
+    id: str  # also where the frontend draws the label on a known diagram
+    name: str  # plain words for the slot, so the activity works without a picture
+
+
+class RookieActivity(BaseModel):
+    """
+    Teach the Rookie's "Use it" step for one subtopic (D26), authored in a companion file.
+
+    Pat has put the labels on the slots in the wrong places (`start`). The student swaps
+    them into place (`answer`), then explains why. The answer never leaves the server.
+    """
+
+    diagram: str | None = None  # optional picture hint for the frontend (e.g. "plant-cell")
+    pat_says: str  # what Pat did with the idea (shown to Pat's prompt, not the student)
+    question: str  # what Pat asks the student to fix and explain
+    slots: list[ActivitySlot] = Field(min_length=2)
+    start: dict[str, str]  # slot id -> label, with Pat's mix-up
+    answer: dict[str, str]  # slot id -> label, correct
+
+    @model_validator(mode="after")
+    def labels_match_slots(self):
+        slot_ids = {s.id for s in self.slots}
+        if set(self.start) != slot_ids or set(self.answer) != slot_ids:
+            raise ValueError("start and answer must give a label for every slot")
+        if sorted(self.start.values()) != sorted(self.answer.values()):
+            raise ValueError("start and answer must use the same labels")
+        if self.start == self.answer:
+            raise ValueError("Pat's labels must start mixed up")
+        return self
+
+    def is_valid_answer(self, labels: dict[str, str]) -> bool:
+        """The same labels as Pat's, rearranged: anything else didn't come from the activity."""
+        return set(labels) == set(self.start) and sorted(labels.values()) == sorted(self.start.values())
+
+
 @lru_cache(maxsize=1)
 def get_topic() -> Topic:
     """Load and validate the topic file once per process."""
@@ -82,6 +118,19 @@ def get_quick_check(outcome_id: str) -> QuickCheck | None:
     """Read optional authored exercises from the companion file for this topic."""
     path = Path(settings.TOPIC_FILE).with_suffix(".quick-checks.json")
     return _quick_checks(path).get(outcome_id)
+
+
+@lru_cache(maxsize=4)
+def _rookie_activities(path: Path) -> dict[str, RookieActivity]:
+    if not path.is_file():
+        return {}
+    return TypeAdapter(dict[str, RookieActivity]).validate_json(path.read_text(encoding="utf-8"))
+
+
+def get_rookie_activity(subtopic_id: str) -> RookieActivity | None:
+    """Optional authored "Use it" activity for this subtopic; None keeps Pat's text follow-up."""
+    path = Path(settings.TOPIC_FILE).with_suffix(".rookie-activities.json")
+    return _rookie_activities(path).get(subtopic_id)
 
 
 def target_outcome(subtopic: Subtopic, secure_ids: set[str]) -> Outcome | None:

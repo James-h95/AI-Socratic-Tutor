@@ -123,10 +123,21 @@ export type Stars = { count: number; understand: Star; teach: Star; use: Star }
 export type RookieStage = 'convince' | 'apply' | 'done'
 export type RookieMessage = { id: number; role: 'rookie' | 'student'; content: string; status: ChatMessage['status'] }
 
+export type Labels = Record<string, string> // slot id -> label
+
+/** The "Use it" activity (D26): Pat's mixed-up labels to fix. The answer stays on the server. */
+export type RookieActivity = {
+  diagram: string | null // a picture the UI knows how to draw, e.g. "plant-cell"
+  question: string
+  slots: { id: string; name: string }[]
+  start: Labels
+}
+
 export type RookieData = {
   available: boolean
   stars: Stars // best across every attempt
-  attempt: { id: number; stage: RookieStage; messages: RookieMessage[] } | null
+  attempt: { id: number; stage: RookieStage; messages: RookieMessage[]; activity_answer: Labels | null } | null
+  activity: RookieActivity | null // only some subtopics have one
   reply_in_progress: boolean
 }
 
@@ -140,6 +151,9 @@ export const startRookieAttempt = (sessionId: string) =>
 /** The Rookie's next message (its opening, or a retry): `token` events, then `done` or `error`. */
 export const streamRookieTurn = (sessionId: string) => postSSE(`/api/sessions/${sessionId}/rookie/turn`, {})
 
-/** Teach the Rookie: `star` (if one is earned), then `token` events, then `done` or `error`. */
-export const streamRookieMessage = (sessionId: string, clientId: string, content: string, pasted = false) =>
-  postSSE(`/api/sessions/${sessionId}/rookie/messages`, { client_id: clientId, content, pasted })
+/**
+ * Teach the Rookie: `star` (if one is earned), then `token` events, then `done` or `error`.
+ * In the "Use it" activity, `labels` are the labels on screen when the student pressed Send.
+ */
+export const streamRookieMessage = (sessionId: string, clientId: string, content: string, pasted = false, labels?: Labels) =>
+  postSSE(`/api/sessions/${sessionId}/rookie/messages`, { client_id: clientId, content, pasted, activity_answer: labels })

@@ -1,0 +1,31 @@
+{
+  "structures": {
+    "diagram": "plant-cell",
+    "pat_says": "Pat tried to use the idea by labelling a diagram of an onion cell, but swapped two labels: Pat put \"Cell membrane\" on the outer layer and \"Cell wall\" on the layer just inside it. Pat's \"Nucleus\" label is right.",
+    "question": "Can you fix my labels? Then tell me how you can tell which layer is the cell wall, or what it does for the onion cell.",
+    "slots": [
+      {
+        "id": "outer",
+        "name": "The outer layer"
+      },
+      {
+        "id": "inner",
+        "name": "The layer just inside it"
+      },
+      {
+        "id": "centre",
+        "name": "The round part in the middle"
+      }
+    ],
+    "start": {
+      "outer": "Cell membrane",
+      "inner": "Cell wall",
+      "centre": "Nucleus"
+    },
+    "answer": {
+      "outer": "Cell wall",
+      "inner": "Cell membrane",
+      "centre": "Nucleus"
+    }
+  }
+}

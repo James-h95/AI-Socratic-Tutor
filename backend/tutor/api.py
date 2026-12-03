@@ -637,13 +637,28 @@ class RookieAttemptOut(Schema):
     id: int
     stage: str
     messages: list[RookieMessageOut]
+    activity_answer: dict[str, str] | None  # the student's labels as last sent (D26)
+
+
+class RookieActivityOut(Schema):
+    """The "Use it" activity as the student sees it: Pat's labels, never the answer (D26)."""
+
+    diagram: str | None
+    question: str
+    slots: list[topics.ActivitySlot]
+    start: dict[str, str]
 
 
 class RookieOut(Schema):
     available: bool  # the session is completed and the subtopic has a misconception to teach
     stars: StarsOut  # best across every attempt
     attempt: RookieAttemptOut | None  # the latest attempt
+    activity: RookieActivityOut | None  # shown once Pat is convinced, if this subtopic has one
     reply_in_progress: bool
+
+
+class RookieMessageIn(StudentMessageIn):
+    activity_answer: dict[str, str] | None = None  # the labels on screen when this was sent (D26)
 
 
 class RookieAttemptCreatedOut(Schema):
@@ -666,10 +681,15 @@ async def _load_rookie(session: Session):
 async def get_rookie(request, session_id: uuid.UUID):
     session, subtopic, _, _ = await _load_session(session_id)
     attempts, current, history = await _load_rookie(session)
+    attempt = (
+        {"id": current.id, "stage": current.stage, "messages": history, "activity_answer": current.activity_answer}
+        if current else None
+    )
     return {
         "available": rookie.is_available(session, subtopic),
         "stars": _stars_payload(rookie.session_stars(session, attempts)),
-        "attempt": {"id": current.id, "stage": current.stage, "messages": history} if current else None,
+        "attempt": attempt,
+        "activity": topics.get_rookie_activity(subtopic.id),
         "reply_in_progress": _reply_in_progress(session),
     }
 
@@ -719,17 +739,19 @@ async def rookie_turn(request, session_id: uuid.UUID):
         raise
     opening = not any(m.role == RookieMessage.Role.ROOKIE and m.status == Message.Status.COMPLETE for m in history)
     instruction = rookie.next_instruction(current, None, opening)
-    events = _rookie_events(session, subtopic, current, history, instruction)
+    events = _rookie_events(session, subtopic, current, history, instruction, topics.get_rookie_activity(subtopic.id))
     return sse_response(_releasing_lock(session_id, events))
 
 
 @api.post("/sessions/{session_id}/rookie/messages")
-async def send_rookie_message(request, session_id: uuid.UUID, payload: StudentMessageIn):
+async def send_rookie_message(request, session_id: uuid.UUID, payload: RookieMessageIn):
     """
     The student teaches the Rookie. Judged first, then the Rookie replies at the right stage.
     SSE events: `star` (when one is earned), `token`*, then `done` {message_id, stage} or `error`.
+    In the "Use it" activity (D26), the message also carries the labels on screen.
     """
     session, subtopic, _, _ = await _locked_turn(session_id, required_status=Session.Status.COMPLETED)
+    activity = topics.get_rookie_activity(subtopic.id)
     try:
         attempts, current, history = await _load_rookie(session)
         if current is None:
@@ -742,11 +764,17 @@ async def send_rookie_message(request, session_id: uuid.UUID, payload: StudentMe
             raise HttpError(409, "That message was already sent")
         if not existing and rookies_turn:
             raise HttpError(409, "Wait for the Rookie's reply first")
+        labels = payload.activity_answer
+        if labels is not None and not (
+            activity and current.stage == RookieAttempt.Stage.APPLY and activity.is_valid_answer(labels)
+        ):
+            raise HttpError(422, "Those labels don't match the activity")
         if (limited := await _limit_student_turn(session.student_id)) is not None:
             await _release_reply_lock(session_id)
             return limited
         if existing:  # the earlier reply failed: just reply again
-            events = _rookie_events(session, subtopic, current, history, rookie.next_instruction(current, None, False))
+            instruction = rookie.next_instruction(current, None, False)
+            events = _rookie_events(session, subtopic, current, history, instruction, activity)
         else:
             try:
                 message = await RookieMessage.objects.acreate(
@@ -756,19 +784,22 @@ async def send_rookie_message(request, session_id: uuid.UUID, payload: StudentMe
             except IntegrityError:
                 raise HttpError(409, "That message was already sent") from None
             history.append(message)
-            events = _judge_then_rookie_reply(session, subtopic, attempts, current, history)
+            if labels is not None:
+                current.activity_answer = labels
+                await current.asave(update_fields=["activity_answer"])
+            events = _judge_then_rookie_reply(session, subtopic, attempts, current, history, activity)
     except BaseException:
         await _release_reply_lock(session_id)
         raise
     return sse_response(_releasing_lock(session_id, events))
 
 
-async def _judge_then_rookie_reply(session, subtopic: Subtopic, attempts, attempt: RookieAttempt, history):
+async def _judge_then_rookie_reply(session, subtopic: Subtopic, attempts, attempt: RookieAttempt, history, activity):
     """Judge the student's teaching first, so the Rookie's reply matches what they earned (as in D14)."""
     earned = None
-    judgement = await rookie.judge_latest(subtopic, attempt, history)
+    judgement = await rookie.judge_latest(subtopic, attempt, history, activity)
     if judgement is not None:  # None: the judge failed; the Rookie still replies at the current stage
-        earned = rookie.apply_judgement(attempt, judgement, history)
+        earned = rookie.apply_judgement(attempt, judgement, history, activity)
         if earned:
             await attempt.asave(update_fields=["stage", "teach_quote", "teach_feedback", "use_quote", "use_feedback"])
             await Session.objects.filter(id=session.id).aupdate(updated_at=timezone.now())
@@ -780,13 +811,15 @@ async def _judge_then_rookie_reply(session, subtopic: Subtopic, attempts, attemp
                 "stars": _stars_payload(rookie.session_stars(session, attempts)),
             })
     instruction = rookie.next_instruction(attempt, earned, opening=False)
-    async for event in _rookie_events(session, subtopic, attempt, history, instruction):
+    async for event in _rookie_events(session, subtopic, attempt, history, instruction, activity):
         yield event
 
 
-async def _rookie_events(session, subtopic: Subtopic, attempt: RookieAttempt, history, instruction: str):
+async def _rookie_events(session, subtopic: Subtopic, attempt: RookieAttempt, history, instruction: str, activity=None):
     """Stream the Rookie's reply and save it; same failure handling as the tutor (partial / failed / disconnect)."""
-    system = rookie.rookie_system_prompt(topics.get_topic(), subtopic, attempt, session.student.display_name, instruction)
+    system = rookie.rookie_system_prompt(
+        topics.get_topic(), subtopic, attempt, session.student.display_name, instruction, activity
+    )
     parts: list[str] = []
 
     async def save(status: str) -> RookieMessage:

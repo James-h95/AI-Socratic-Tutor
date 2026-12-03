@@ -132,6 +132,8 @@ class RookieAttempt(models.Model):
     teach_feedback = models.TextField(blank=True)
     use_quote = models.TextField(blank=True)
     use_feedback = models.TextField(blank=True)
+    # The "Use it" activity (D26): the student's labels as last sent, slot id -> label. Null: not sent yet.
+    activity_answer = models.JSONField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

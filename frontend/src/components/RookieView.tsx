@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   getRookie,
   startRookieAttempt,
   streamRookieMessage,
   streamRookieTurn,
+  type Labels,
   type RookieData,
   type RookieMessage,
   type StarEvent,
@@ -12,6 +13,7 @@ import {
 import { navigate } from '../lib/router'
 import { HttpError, type SSEEvent } from '../lib/sse'
 import Composer from './Composer'
+import LabelFix from './LabelFix'
 import PatPortrait from './PatPortrait'
 import { patPose } from '../lib/patPose'
 import { StarsPanel, StarRating } from './Stars'
@@ -26,6 +28,7 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
   const [justEarned, setJustEarned] = useState<string | null>(null)
   const [pending, setPending] = useState<string | null>(null) // the student's message, shown while it's sent
   const [draft, setDraft] = useState('')
+  const [labels, setLabels] = useState<Labels | null>(null) // "Use it" labels moved but not yet sent
   const started = useRef(false)
   const endRef = useRef<HTMLDivElement>(null)
 
@@ -68,6 +71,7 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
 
   async function startAttempt() {
     setTurnError(null)
+    setLabels(null)
     try {
       await startRookieAttempt(sessionId)
       await load()
@@ -79,7 +83,10 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
 
   function teach(text: string, pasted: boolean) {
     setPending(text)
-    runTurn(() => streamRookieMessage(sessionId, crypto.randomUUID(), text, pasted))
+    // In the "Use it" activity, send the labels on screen with the explanation (D26).
+    const attempt = data?.attempt
+    const sent = data?.activity && attempt?.stage === 'apply' ? (labels ?? attempt.activity_answer ?? data.activity.start) : undefined
+    runTurn(() => streamRookieMessage(sessionId, crypto.randomUUID(), text, pasted, sent))
   }
 
   useEffect(() => {
@@ -108,6 +115,16 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
   if (!data.available) return <Message text="Finish every goal in the session first to unlock the Rookie." sessionId={sessionId} />
 
   const attempt = data.attempt
+  // The activity appears once Pat is convinced, beside Pat's current line, and stays (locked) when done.
+  const activity = data.activity && (attempt?.stage === 'apply' || attempt?.stage === 'done') ? data.activity : null
+  const activityPanel = activity && (
+    <LabelFix
+      activity={activity}
+      labels={labels ?? attempt?.activity_answer ?? activity.start}
+      onChange={setLabels}
+      locked={busy || attempt?.stage === 'done'}
+    />
+  )
   const messages = attempt?.messages ?? []
   const complete = messages.filter((m) => m.status === 'complete')
   const last = messages.at(-1)
@@ -169,7 +186,7 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
               m.id === currentPatId ? (
                 <div className="pat-row" key={m.id}>
                   <PatPortrait pose={pose} />
-                  <Bubble message={m} />
+                  <Bubble message={m}>{activityPanel}</Bubble>
                 </div>
               ) : (
                 <Bubble key={m.id} message={m} />
@@ -186,6 +203,7 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
                 <div className="bubble rookie">
                   <span className="speaker">Pat</span>
                   <p>{streamingText || <span className="thinking">Pat is thinking…</span>}</p>
+                  {activityPanel}
                 </div>
               </div>
             )}
@@ -224,13 +242,14 @@ export default function RookieView({ sessionId }: { sessionId: string }) {
   )
 }
 
-function Bubble({ message }: { message: RookieMessage }) {
+function Bubble({ message, children }: { message: RookieMessage; children?: ReactNode }) {
   if (message.status === 'failed' && !message.content) return null
   const isRookie = message.role === 'rookie'
   return (
     <div className={`bubble ${isRookie ? 'rookie' : 'student'} ${message.status !== 'complete' ? 'cut-off' : ''}`}>
       {isRookie && <span className="speaker">Pat</span>}
       <p>{message.content}</p>
+      {children}
     </div>
   )
 }
