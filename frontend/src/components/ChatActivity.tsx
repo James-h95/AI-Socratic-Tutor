@@ -16,7 +16,7 @@ type Props = {
  * The reply box and its draft are never touched, and there's no timer.
  */
 export default function ChatActivity({ activity, open, picked, onOpenChange, onPick, recommended }: Props) {
-  const pickedLabel = activity.features.find((f) => f.id === picked)?.label
+  const pickedFeature = activity.features.find((feature) => feature.id === picked)
 
   if (!open) {
     return (
@@ -24,7 +24,7 @@ export default function ChatActivity({ activity, open, picked, onOpenChange, onP
         <button type="button" className={recommended ? 'btn secondary chat-activity-open' : 'link chat-activity-open'} onClick={() => onOpenChange(true)}>
           {activity.label}
         </button>
-        {pickedLabel && <span className="chat-activity-note">You noticed {pickedLabel}</span>}
+        {pickedFeature && <span className="chat-activity-note">You noticed {pickedFeature.label}</span>}
       </div>
     )
   }
@@ -53,9 +53,7 @@ export default function ChatActivity({ activity, open, picked, onOpenChange, onP
         ))}
       </div>
       <p className="chat-activity-note" aria-live="polite">
-        {pickedLabel
-          ? `You picked ${pickedLabel}. Now tell your tutor what you noticed, in your own words.`
-          : 'Then tell your tutor what you noticed in the box below.'}
+        {pickedFeature?.follow_up ?? 'Tell your tutor what you noticed in the box below.'}
       </p>
     </section>
   )

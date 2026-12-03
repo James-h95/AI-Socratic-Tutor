@@ -30,7 +30,7 @@ export type ChatActivityData = {
   review_label: string
   view: string | null // a picture the UI knows how to draw
   look_for: string
-  features: { id: string; label: string }[]
+  features: { id: string; label: string; follow_up?: string | null }[]
 }
 
 export type SessionData = {

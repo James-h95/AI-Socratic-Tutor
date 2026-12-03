@@ -21,12 +21,24 @@
       "review_label": "Reopen the comparison",
       "view": "cell-comparison",
       "description": "two schematic microscope views side by side: onion skin has neatly packed box-like outlines, while the human cheek sample has scattered irregular outlines. Both samples show individual outlines with dark dots inside",
-      "look_for": "Tap a detail you notice. What looks different, and what do both samples have in common?",
+      "look_for": "Pick one detail below. Describe what you see in each sample for that detail.",
       "invitation": "compare the onion with a sample from the inside of a human cheek",
       "features": [
-        { "id": "shapes", "label": "the different shapes" },
-        { "id": "spacing", "label": "how the shapes are arranged" },
-        { "id": "shared-dots", "label": "the dark dots in both samples" }
+        {
+          "id": "shapes",
+          "label": "the different shapes",
+          "follow_up": "How would you describe the shapes in the onion sample and in the cheek sample?"
+        },
+        {
+          "id": "spacing",
+          "label": "how the shapes are arranged",
+          "follow_up": "How are the shapes grouped in each sample?"
+        },
+        {
+          "id": "shared-dots",
+          "label": "the dark dots in both samples",
+          "follow_up": "Where do you see the dark dots in each sample?"
+        }
       ]
     }
   ]

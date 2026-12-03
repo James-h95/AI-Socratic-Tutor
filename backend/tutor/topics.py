@@ -65,6 +65,7 @@ class QuickCheck(BaseModel):
 class ActivityFeature(BaseModel):
     id: str
     label: str  # what the student tapped, in words (e.g. "the lines between the boxes")
+    follow_up: str | None = None  # optional question to guide the student's written observation
 
 
 class ChatActivity(BaseModel):

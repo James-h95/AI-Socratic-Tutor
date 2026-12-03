@@ -101,6 +101,8 @@ def test_comparison_follows_the_onion_and_both_stay_reviewable_after_advancing(m
     assert "compare the onion with a sample from the inside of a human cheek" in system
     state = get(session_path)[0].json()
     assert state["activity"]["id"] == "onion-and-cheek"
+    assert state["activity"]["look_for"].startswith("Pick one detail")
+    assert all(feature["follow_up"] for feature in state["activity"]["features"])
     assert state["messages"][-1]["activity"] == "onion-and-cheek"
     assert [a["id"] for a in state["reviewed_activities"]] == ["onion-slice"]
     assert send(session_id, "I picked a box", observation="box")[0].status_code == 422
