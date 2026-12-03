@@ -62,6 +62,32 @@ class QuickCheck(BaseModel):
     choices: list[QuickCheckChoice] = Field(min_length=2)
 
 
+class ActivityFeature(BaseModel):
+    id: str
+    label: str  # what the student tapped, in words (e.g. "the lines between the boxes")
+
+
+class ChatActivity(BaseModel):
+    """
+    Something the tutor and student look at together during the lesson (D27), authored
+    per outcome in a companion file. The student taps one feature, then writes what they
+    noticed; the tutor's next reply builds on it. A tap alone never counts as progress.
+    """
+
+    id: str
+    label: str  # the button, e.g. "Look at the onion"
+    review_label: str = ""
+    view: str | None = None  # a picture the frontend knows how to draw; unknown ones are skipped
+    description: str  # what the picture shows, for the tutor's prompt only
+    look_for: str  # the one thing the student is asked to look for
+    invitation: str = "look at the picture"  # wording for the tutor's invitation
+    recommend_when_misconception: str | None = None  # the tutor suggests it when the student shows this
+    features: list[ActivityFeature] = Field(min_length=1)
+
+    def feature(self, feature_id: str) -> ActivityFeature | None:
+        return next((f for f in self.features if f.id == feature_id), None)
+
+
 class ActivitySlot(BaseModel):
     id: str  # also where the frontend draws the label on a known diagram
     name: str  # plain words for the slot, so the activity works without a picture
@@ -144,6 +170,20 @@ def get_rookie_activity(subtopic_id: str) -> RookieActivity | None:
     """Optional authored "Use it" activity for this subtopic; None keeps Pat's text follow-up."""
     path = Path(settings.TOPIC_FILE).with_suffix(".rookie-activities.json")
     return _rookie_activities(path).get(subtopic_id)
+
+
+@lru_cache(maxsize=4)
+def _chat_activities(path: Path) -> dict[str, list[ChatActivity]]:
+    if not path.is_file():
+        return {}
+    activities = TypeAdapter(dict[str, ChatActivity | list[ChatActivity]]).validate_json(path.read_text(encoding="utf-8"))
+    return {outcome_id: entries if isinstance(entries, list) else [entries] for outcome_id, entries in activities.items()}
+
+
+def get_chat_activities(outcome_id: str) -> list[ChatActivity]:
+    """Optional in-chat activities for this outcome, in the order they're offered."""
+    path = Path(settings.TOPIC_FILE).with_suffix(".chat-activities.json")
+    return _chat_activities(path).get(outcome_id, [])
 
 
 def target_outcome(subtopic: Subtopic, secure_ids: set[str]) -> Outcome | None:

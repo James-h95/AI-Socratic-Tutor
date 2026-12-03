@@ -18,7 +18,19 @@ export type ChatMessage = {
   role: 'tutor' | 'student'
   content: string
   status: 'complete' | 'partial' | 'failed'
+  activity: string // tutor: the in-chat activity it recommended (D27); student: the one they used
+  observation: string // student: what they tapped in it, in words
   created_at: string
+}
+
+/** Something the tutor and student look at together (D27). A tap alone never counts as progress. */
+export type ChatActivityData = {
+  id: string
+  label: string // e.g. "Look at the onion"
+  review_label: string
+  view: string | null // a picture the UI knows how to draw
+  look_for: string
+  features: { id: string; label: string }[]
 }
 
 export type SessionData = {
@@ -31,6 +43,8 @@ export type SessionData = {
   subtopic_title: string
   focus_outcome_id: string | null
   quick_check: QuickCheckData | null // optional tap-to-choose exercise for the current goal
+  activity: ChatActivityData | null // next unused in-chat activity for the current goal
+  reviewed_activities: ChatActivityData[]
   quick_check_suggested: boolean // missed 3 times in a row: open it for the student
   reply_in_progress: boolean // the tutor is replying right now (e.g. this page was reloaded mid-reply)
   outcomes: OutcomeStatus[]
@@ -77,8 +91,15 @@ export const streamTutorTurn = (sessionId: string, signal?: AbortSignal) =>
   postSSE(`/api/sessions/${sessionId}/tutor-turn`, {}, signal)
 
 /** Send the student's reply: `assessment`, then `token` events, then `done` or `error`. */
-export const streamStudentMessage = (sessionId: string, clientId: string, content: string, pasted = false, signal?: AbortSignal) =>
-  postSSE(`/api/sessions/${sessionId}/messages`, { client_id: clientId, content, pasted }, signal)
+/** `observation`: the feature id tapped in the current goal's in-chat activity, sent with the written reply. */
+export const streamStudentMessage = (
+  sessionId: string,
+  clientId: string,
+  content: string,
+  pasted = false,
+  observation?: string,
+  signal?: AbortSignal,
+) => postSSE(`/api/sessions/${sessionId}/messages`, { client_id: clientId, content, pasted, observation }, signal)
 
 export const endSession = (sessionId: string) => postJSON<{ status: SessionData['status'] }>(`/api/sessions/${sessionId}/end`, {})
 

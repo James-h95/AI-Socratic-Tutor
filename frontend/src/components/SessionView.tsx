@@ -5,6 +5,7 @@ import {
   streamStudentMessage,
   streamTutorTurn,
   type AssessmentEvent,
+  type ChatActivityData,
   type ChatMessage,
   type DoneEvent,
   type SessionData,
@@ -13,6 +14,7 @@ import {
 import { navigate } from '../lib/router'
 import { HttpError, type SSEEvent } from '../lib/sse'
 import { unlockAudio } from '../lib/chime'
+import ChatActivity, { ActivityReview } from './ChatActivity'
 import Composer from './Composer'
 import ProgressPanel from './ProgressPanel'
 import QuickCheck from './QuickCheck'
@@ -35,6 +37,16 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
       return ''
     }
   })
+  // The in-chat activity's state (D27): open or not, and what was tapped. Kept like the draft, so a
+  // reload restores it. `activity` is the id it belongs to, so state from another goal is ignored.
+  const lookKey = `tutor-activity:${sessionId}`
+  const [look, setLook] = useState<Look>(() => {
+    try {
+      return { ...NO_LOOK, ...JSON.parse(sessionStorage.getItem(lookKey) ?? '{}') }
+    } catch {
+      return NO_LOOK
+    }
+  })
   const draftBox = useRef<HTMLTextAreaElement>(null)
   const choiceStarter = useRef('')
   const started = useRef(false)
@@ -47,6 +59,16 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
       else sessionStorage.removeItem(draftKey)
     } catch {
       // The student can still type when browser storage is unavailable.
+    }
+  }
+
+  function updateLook(next: Look) {
+    setLook(next)
+    try {
+      if (next.activity) sessionStorage.setItem(lookKey, JSON.stringify(next))
+      else sessionStorage.removeItem(lookKey)
+    } catch {
+      // Without storage the activity still works; it just won't survive a reload.
     }
   }
 
@@ -127,11 +149,17 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
     const clientId = crypto.randomUUID()
     const pendingId = -Date.now()
     const sentBefore = studentMessageCount(session)
+    // Send what they tapped in the activity along with their words (D27).
+    const activity = session?.activity
+    const tapped = activity && look.activity === activity.id && look.open ? activity.features.find((f) => f.id === look.picked) : undefined
     // Show the student's message straight away; the reload after the turn replaces it with the saved one.
-    setSession((s) =>
-      s ? { ...s, messages: [...s.messages, { id: pendingId, role: 'student', content: text, status: 'complete', created_at: '' }] } : s,
-    )
-    const { saved, rateLimited } = await runTurn(() => streamStudentMessage(sessionId, clientId, text, pasted))
+    const pending: ChatMessage = {
+      id: pendingId, role: 'student', content: text, status: 'complete',
+      activity: tapped ? activity!.id : '', observation: tapped?.label ?? '', created_at: '',
+    }
+    setSession((s) => (s ? { ...s, messages: [...s.messages, pending] } : s))
+    const { saved, rateLimited } = await runTurn(() => streamStudentMessage(sessionId, clientId, text, pasted, tapped?.id))
+    if (look.activity && saved && studentMessageCount(saved) > sentBefore) updateLook(NO_LOOK)
     // If the message never reached the server, give the text back so it isn't lost.
     if (rateLimited || (saved && studentMessageCount(saved) === sentBefore)) {
       if (!saved) setSession((s) => s ? { ...s, messages: s.messages.filter((m) => m.id !== pendingId) } : s)
@@ -215,6 +243,22 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
   const studentsTurn = active && !busy && !waiting && complete.at(-1)?.role === 'tutor'
   // Show complete messages, plus the latest one if it was cut off (older cut-off ones were retried).
   const visible = session.messages.filter((m) => m.status === 'complete' || m === last)
+  // The activity: under the tutor message that recommended it, otherwise as a shortcut above the
+  // reply box. Always one button, and only on the goal it belongs to.
+  const activity = studentsTurn && !interrupted ? session.activity : null
+  const reviewedActivities = new Map(session.reviewed_activities.map((item) => [item.id, item]))
+  const recommended = !!activity && complete.at(-1)?.activity === activity.id
+  const lookHere = activity && look.activity === activity.id ? look : { ...NO_LOOK, activity: activity?.id ?? '' }
+  const activityPanel = activity && (
+    <ChatActivity
+      activity={activity}
+      open={lookHere.open}
+      picked={lookHere.picked}
+      recommended={recommended}
+      onOpenChange={(open) => updateLook(open ? { ...lookHere, open: true } : NO_LOOK)}
+      onPick={(picked) => updateLook({ ...lookHere, picked })}
+    />
+  )
 
   return (
     <main className="page session">
@@ -234,7 +278,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
         </div>
         <div className="messages" aria-live="polite">
           {visible.map((m) => (
-            <Bubble key={m.id} message={m} />
+            <Bubble key={m.id} message={m} reviewedActivity={reviewedActivities.get(m.activity)} />
           ))}
           {waiting && (
             <div className="bubble tutor">
@@ -243,6 +287,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
               </p>
             </div>
           )}
+          {recommended && activityPanel}
           {streamingText !== null && (
             <div className="bubble tutor">
               <p>{streamingText || <span className="thinking">Thinking…</span>}</p>
@@ -261,6 +306,8 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
             )}
           </div>
         )}
+
+        {!recommended && activityPanel}
 
         {studentsTurn && !interrupted && session.quick_check && (
           <QuickCheck
@@ -306,14 +353,19 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
   )
 }
 
+type Look = { activity: string; open: boolean; picked: string | null }
+const NO_LOOK: Look = { activity: '', open: false, picked: null }
+
 function studentMessageCount(session: SessionData | null): number {
   return session ? session.messages.filter((m) => m.role === 'student' && m.id > 0).length : 0
 }
 
-function Bubble({ message }: { message: ChatMessage }) {
+function Bubble({ message, reviewedActivity }: { message: ChatMessage; reviewedActivity?: ChatActivityData }) {
   if (message.status === 'failed' && !message.content) return null
   return (
     <div className={`bubble ${message.role} ${message.status !== 'complete' ? 'cut-off' : ''}`}>
+      {message.observation && <p className="observation">Noticed: {message.observation}</p>}
+      {message.observation && reviewedActivity && <ActivityReview activity={reviewedActivity} observation={message.observation} />}
       <p>{message.content}</p>
     </div>
   )

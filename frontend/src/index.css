@@ -409,3 +409,38 @@ input {
 @media (prefers-reduced-motion: no-preference) {
   .label-chip { transition: border-color 0.15s, background-color 0.15s; }
 }
+
+/* --- In-chat activity: "Look at the onion" (D27) -------------------------------------
+   One button that opens inline: under the tutor message that suggested it, or as a quiet
+   shortcut above the reply box. The reply box stays usable the whole time. */
+.chat-activity-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 0 0.9rem; }
+.chat-activity-entry.recommended { margin-top: -0.4rem; }
+.chat-activity-open { padding: 0.45rem 1.1rem; }
+.chat-activity-entry.shortcut { margin-bottom: 0; }
+.chat-activity-entry .link { margin-top: 0; padding: 0.4rem 0; }
+.chat-activity-note { color: var(--text-muted); font-size: 0.9rem; margin: 0; }
+.chat-activity { margin-bottom: 0.9rem; }
+.chat-activity-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.chat-activity-head h2 { margin: 0; font-size: 1.05rem; }
+.chat-activity-head .link { margin-top: 0; }
+.chat-activity > p { margin: 0.75rem 0; }
+.chat-activity-features { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.onion-cells { display: block; width: 100%; max-width: 26rem; height: auto; margin-top: 0.75rem; border-radius: 12px; background: var(--bg); }
+.onion-cell { fill: var(--panel); stroke: var(--text-muted); stroke-width: 1.5; }
+.onion-dot { fill: var(--text-muted); }
+.onion-cells[data-picked="lines"] .onion-cell { stroke: var(--accent); stroke-width: 3; }
+.onion-cells[data-picked="dot"] .onion-dot { fill: var(--accent); }
+.onion-cells[data-picked="box"] .onion-target .onion-cell { fill: var(--primary-2); stroke: var(--accent); stroke-width: 3; }
+.cell-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin-top: 0.75rem; }
+.cell-comparison figure { margin: 0; }
+.cell-comparison figcaption { color: var(--text-muted); font-size: 0.9rem; }
+.cell-comparison .onion-cells { margin-top: 0.35rem; }
+.cell-comparison[data-picked="shapes"] .onion-cell { stroke: var(--accent); stroke-width: 3; }
+.cell-comparison[data-picked="spacing"] .onion-cell { fill: var(--primary-2); }
+.cell-comparison[data-picked="shared-dots"] .onion-dot { fill: var(--accent); }
+.bubble .observation { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.3rem; }
+.activity-review { margin-bottom: 0.55rem; }
+.activity-review summary { width: fit-content; cursor: pointer; color: var(--text-muted); font-size: 0.85rem; text-decoration: underline; }
+@media (prefers-reduced-motion: no-preference) {
+  .onion-cell, .onion-dot { transition: fill 0.2s, stroke 0.2s; }
+}

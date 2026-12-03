@@ -1,0 +1,33 @@
+{
+  "LO1": [
+    {
+      "id": "onion-slice",
+      "label": "Look at the onion",
+      "review_label": "Reopen onion view",
+      "view": "onion-cells",
+      "description": "a microscope view of a thin slice of onion skin: lots of little box shapes joined edge to edge, separated by thin lines, each with a dark dot inside",
+      "look_for": "Look closely at the onion slice. Tap something you can see repeating.",
+      "invitation": "look at a thin slice of onion",
+      "recommend_when_misconception": "Only animals are made of cells",
+      "features": [
+        { "id": "box", "label": "a little box shape" },
+        { "id": "lines", "label": "the lines between the boxes" },
+        { "id": "dot", "label": "a dark dot inside a box" }
+      ]
+    },
+    {
+      "id": "onion-and-cheek",
+      "label": "Compare onion and cheek samples",
+      "review_label": "Reopen the comparison",
+      "view": "cell-comparison",
+      "description": "two schematic microscope views side by side: onion skin has neatly packed box-like outlines, while the human cheek sample has scattered irregular outlines. Both samples show individual outlines with dark dots inside",
+      "look_for": "Tap a detail you notice. What looks different, and what do both samples have in common?",
+      "invitation": "compare the onion with a sample from the inside of a human cheek",
+      "features": [
+        { "id": "shapes", "label": "the different shapes" },
+        { "id": "spacing", "label": "how the shapes are arranged" },
+        { "id": "shared-dots", "label": "the dark dots in both samples" }
+      ]
+    }
+  ]
+}

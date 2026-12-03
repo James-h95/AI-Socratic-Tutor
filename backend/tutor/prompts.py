@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 
 from .models import Message
-from .topics import Outcome, Subtopic, Topic
+from .topics import ChatActivity, Outcome, Subtopic, Topic
 
 TUTOR_RULES = """\
 You are a friendly Socratic tutor for a Year {year} {subject} student (about {age} years old).
@@ -52,6 +52,9 @@ class TurnGuidance:
     misconceptions: list[str] = field(default_factory=list)  # shown in this message
     needs_bigger_hint: bool = False  # 3+ wrong / no attempts in a row on the focus
     pasted: bool = False  # the student's last message was pasted in (D24)
+    recommend_activity: ChatActivity | None = None  # suggest looking at this together, once (D27)
+    activity: ChatActivity | None = None  # the activity the student just used, if any
+    observation: str = ""  # what they tapped in it, in words
 
 
 def tutor_system_prompt(
@@ -119,7 +122,22 @@ def _turn_instructions(focus: Outcome | None, opening: bool, guidance: TurnGuida
             f'The student\'s last message suggests this misconception: "{m}". '
             "Don't correct it directly; ask a question that helps them notice the problem."
         )
-    if guidance.needs_bigger_hint:
+    if guidance.activity and guidance.observation:
+        lines.append(
+            f"The student just looked at {guidance.activity.description} and tapped: \"{guidance.observation}\". "
+            "Respond to that specific observation and what they wrote about it. "
+            "If a next activity is available, use their observation to lead into the invitation below. "
+            "Otherwise ask one question that builds on it. "
+            "Don't point out other parts of the picture, and don't say what the shapes are (for example, don't call them cells): "
+            "the student should work that out."
+        )
+    if guidance.recommend_activity:
+        lines.append(
+            f"In one natural sentence, invite the student to {guidance.recommend_activity.invitation} with you "
+            f'(a "{guidance.recommend_activity.label}" button will appear under your message; they can also just keep typing). '
+            "Don't say what they will see in it. This replaces your usual question, so don't ask another one."
+        )
+    elif guidance.needs_bigger_hint:
         lines.append(
             "The student has missed several times in a row. Do not repeat your previous question, even in new words. "
             "Give one concrete next step they can try now: compare two familiar examples, choose between two options "
@@ -146,8 +164,11 @@ def llm_messages(history: list[Message]) -> list[dict]:
     messages = [{"role": "user", "content": SESSION_START}]
     for msg in complete:
         role = "assistant" if msg.role == Message.Role.TUTOR else "user"
+        content = msg.content
+        if msg.role == Message.Role.STUDENT and msg.observation:  # D27: keep what they looked at in context
+            content = f"[Looked at the picture with the tutor and tapped: {msg.observation}]\n{content}"
         if messages[-1]["role"] == role:
-            messages[-1]["content"] += "\n\n" + msg.content
+            messages[-1]["content"] += "\n\n" + content
         else:
-            messages.append({"role": role, "content": msg.content})
+            messages.append({"role": role, "content": content})
     return messages

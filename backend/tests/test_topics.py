@@ -34,6 +34,7 @@ def test_works_with_any_topic_file_of_the_same_shape(topic_file):
     assert topics.get_subtopic("basic-unit") is None
     assert topics.get_quick_check("LO1") is None  # another topic doesn't inherit the Cells exercise
     assert topics.get_rookie_activity("structures") is None
+    assert topics.get_chat_activities("LO1") == []
 
 
 def test_duplicate_outcome_ids_are_rejected(topic_file, tmp_path):

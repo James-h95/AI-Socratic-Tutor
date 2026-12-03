@@ -68,6 +68,7 @@ def assessor_prompt(topic: Topic, subtopic: Subtopic, focus: Outcome, history: l
     complete = [m for m in history if m.status == Message.Status.COMPLETE][-TRANSCRIPT_MESSAGES:]
     transcript = "\n".join(
         f"{'Tutor' if m.role == Message.Role.TUTOR else ('Student (pasted)' if m.pasted else 'Student')}: {m.content}"
+        + (f' (They also tapped "{m.observation}" in a picture: a tap is not the student\'s own words.)' if m.observation else "")
         for m in complete
     )
     misconceptions = "\n".join(f"- {m}" for m in subtopic.misconceptions) or "- (none listed)"

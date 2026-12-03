@@ -7,7 +7,7 @@ import pytest
 from django.utils import timezone
 
 from tests.helpers import FakeAssessor, FakeLLM, get, post, reply, send, started_session, verdict
-from tutor import llm
+from tutor import llm, topics
 from tutor.models import Message, OutcomeAssessment, Session, Student
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -86,6 +86,8 @@ def test_all_secure_wraps_up_and_completes_the_session(monkeypatch):
 
 
 def test_third_miss_in_a_row_asks_for_a_bigger_hint(monkeypatch):
+    # LO1's in-chat activity replaces its Quick Check (D27); switch it off to test the Quick Check rule.
+    monkeypatch.setattr(topics, "get_chat_activities", lambda outcome_id: [])
     session_id = started_session(monkeypatch)
     monkeypatch.setattr(llm, "assess", FakeAssessor(
         verdict(attempt="incorrect"), verdict(attempt="none"), verdict(attempt="incorrect"),

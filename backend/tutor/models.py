@@ -66,6 +66,10 @@ class Message(models.Model):
     # The browser saw a large chunk pasted into this message. Pasted text never counts
     # as evidence of understanding (D24); the tutor asks for the student's own words.
     pasted = models.BooleanField(default=False)
+    # In-chat activity (D27). On a tutor message: the activity it recommended (shown under it).
+    # On a student message: the activity they used, and the feature they tapped, in words.
+    activity = models.CharField(max_length=64, blank=True)
+    observation = models.CharField(max_length=120, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
