@@ -168,6 +168,7 @@ I'd spend the week improving what happens between turns, especially when a stude
 - **Make the tutor build on the student's last answer.** If a student says the cell wall gives the cell its shape, pick up that idea and ask about what the membrane does. If they keep getting stuck, offer a different example or let them mark the goal **To practise** and come back to it. In my test, "I give up" led to another question when I wanted a way to pause that goal.
 - **Make Pat react to exactly what the student changed.** For example, "you moved the wall label to the outside, why there?" Also give each subtopic a few activities, so a retry isn't the same puzzle.
 - **Replay the conversations and check both the flow and the judgement.** I saw the same answer marked *secure* once and *partly* another time. I'd label a small set of answers from my test transcripts, including partial explanations and plausible guesses, and replay them across multiple runs. I'd check whether the assessor agrees on the evidence and whether the tutor or Pat gives a next step the student can act on.
+- **Spaced reviews instead of permanent "secure".** Like WaniKani's tiers or Anki's intervals: each secure goal comes back as a short "explain it again" card after 1 day, 3 days, 1 week and so on. A good own-words answer moves it up a tier (up to *Burned*); a miss drops it back. Review cards ask for explanations, not one-word recall, so they don't reward recognising the answer (finding 4).
 
 ### 5. How I used AI coding tools
 
