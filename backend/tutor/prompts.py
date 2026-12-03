@@ -134,10 +134,13 @@ def _turn_instructions(focus: Outcome | None, opening: bool, guidance: TurnGuida
             + guidance.activity.tutor_note
         )
     if guidance.recommend_activity:
+        activity = guidance.recommend_activity
         lines.append(
-            f"In one short setup sentence that connects to what the student just said, invite them to {guidance.recommend_activity.invitation}. "
-            f'A "{guidance.recommend_activity.label}" button will appear under your message. Opening it is optional. '
-            "Ask one open-ended question about the same idea that the student can answer in chat even if they leave the activity closed. "
+            f"In one short setup sentence that connects to what the student just said, invite them to {activity.invitation}. "
+            f'A "{activity.label}" button will appear under your message. Opening it is optional. '
+            f'The activity asks: "{activity.look_for}" '
+            "Ask one open-ended question about the activity's specific example and task that the student can answer in chat "
+            "even if they leave the activity closed. Save other examples for later turns. "
             "Ask them to make a prediction or explain their reasoning. Avoid yes/no questions and wording that suggests an answer. "
             "Don't describe what's in it or hint at what it will show them: they should find that out by looking. "
             "Phrase the invitation as a statement so there is only one question to answer."

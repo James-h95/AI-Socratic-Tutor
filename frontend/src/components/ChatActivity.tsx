@@ -7,7 +7,6 @@ type Props = {
   picked: string | null // feature id the student tapped
   onOpenChange: (open: boolean) => void
   onPick: (featureId: string) => void
-  recommended: boolean // sits under the tutor message that suggested it, rather than as a shortcut
 }
 
 /**
@@ -16,13 +15,13 @@ type Props = {
  * the usual reply box, and the tap is sent along with their words so the tutor can follow up.
  * The reply box and its draft are never touched, and there's no timer.
  */
-export default function ChatActivity({ activity, open, picked, onOpenChange, onPick, recommended }: Props) {
+export default function ChatActivity({ activity, open, picked, onOpenChange, onPick }: Props) {
   const pickedFeature = activity.features.find((feature) => feature.id === picked)
 
   if (!open) {
     return (
-      <div className={`chat-activity-entry ${recommended ? 'recommended' : 'shortcut'}`}>
-        <button type="button" className={recommended ? 'btn secondary chat-activity-open' : 'link chat-activity-open'} onClick={() => onOpenChange(true)}>
+      <div className="chat-activity-entry">
+        <button type="button" className="btn secondary chat-activity-open" onClick={() => onOpenChange(true)}>
           {activity.label}
         </button>
         {pickedFeature && <span className="chat-activity-note">You noticed {pickedFeature.label}</span>}

@@ -243,18 +243,17 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
   const studentsTurn = active && !busy && !waiting && complete.at(-1)?.role === 'tutor'
   // Show complete messages, plus the latest one if it was cut off (older cut-off ones were retried).
   const visible = session.messages.filter((m) => m.status === 'complete' || m === last)
-  // The activity: under the tutor message that recommended it, otherwise as a shortcut above the
-  // reply box. Always one button, and only on the goal it belongs to.
-  const activity = studentsTurn && !interrupted ? session.activity : null
+  // Show the activity only with the tutor reply that invited the student to use it.
+  const activity = studentsTurn && !interrupted && complete.at(-1)?.activity === session.activity?.id
+    ? session.activity
+    : null
   const reviewedActivities = new Map(session.reviewed_activities.map((item) => [item.id, item]))
-  const recommended = !!activity && complete.at(-1)?.activity === activity.id
   const lookHere = activity && look.activity === activity.id ? look : { ...NO_LOOK, activity: activity?.id ?? '' }
   const activityPanel = activity && (
     <ChatActivity
       activity={activity}
       open={lookHere.open}
       picked={lookHere.picked}
-      recommended={recommended}
       onOpenChange={(open) => updateLook(open ? { ...lookHere, open: true } : NO_LOOK)}
       onPick={(picked) => updateLook({ ...lookHere, picked })}
     />
@@ -287,7 +286,7 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
               </p>
             </div>
           )}
-          {recommended && activityPanel}
+          {activityPanel}
           {streamingText !== null && (
             <div className="bubble tutor">
               <p>{streamingText || <span className="thinking">Thinking…</span>}</p>
@@ -306,8 +305,6 @@ export default function SessionView({ sessionId }: { sessionId: string }) {
             )}
           </div>
         )}
-
-        {!recommended && activityPanel}
 
         {studentsTurn && !interrupted && session.quick_check && (
           <QuickCheck

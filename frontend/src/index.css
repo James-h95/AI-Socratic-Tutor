@@ -412,13 +412,9 @@ input {
 }
 
 /* --- In-chat activity: "Look at the onion" (D27) -------------------------------------
-   One button that opens inline: under the tutor message that suggested it, or as a quiet
-   shortcut above the reply box. The reply box stays usable the whole time. */
-.chat-activity-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 0 0.9rem; }
-.chat-activity-entry.recommended { margin-top: -0.4rem; }
+   One button that opens inline under the tutor message that suggested it. */
+.chat-activity-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: -0.4rem 0 0.9rem; }
 .chat-activity-open { padding: 0.45rem 1.1rem; }
-.chat-activity-entry.shortcut { margin-bottom: 0; }
-.chat-activity-entry .link { margin-top: 0; padding: 0.4rem 0; }
 .chat-activity-note { color: var(--text-muted); font-size: 0.9rem; margin: 0; }
 .chat-activity { margin-bottom: 0.9rem; }
 .chat-activity-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }

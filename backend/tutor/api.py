@@ -20,7 +20,7 @@ from ninja.errors import HttpError
 from pydantic import StringConstraints
 
 from . import llm, topics
-from .assessor import assess_latest
+from .assessor import Assessment, assess_latest
 from .models import Message, OutcomeAssessment, RookieAttempt, RookieMessage, Session, Student
 from .progress import OutcomeStatus, misses_in_a_row, needs_bigger_hint, outcome_statuses, secure_ids
 from .prompts import TurnGuidance, llm_messages, tutor_system_prompt
@@ -348,8 +348,12 @@ def _next_chat_activity(activities: list[topics.ChatActivity], used: set[str]) -
     return next((activity for activity in activities if activity.id not in used), None)
 
 
-def _has_assessed_reply(assessments: list[OutcomeAssessment], outcome_id: str) -> bool:
-    return any(assessment.outcome_id == outcome_id for assessment in assessments)
+def _activity_for_reply(activities: list[topics.ChatActivity], history: list[Message]) -> topics.ChatActivity | None:
+    """Only the latest tutor invitation accepts an observation for the current goal."""
+    latest = next((message for message in reversed(history) if message.status == Message.Status.COMPLETE), None)
+    if latest is None or latest.role != Message.Role.TUTOR or not latest.activity:
+        return None
+    return next((activity for activity in activities if activity.id == latest.activity), None)
 
 
 @api.get("/sessions/{session_id}", response=SessionOut)
@@ -362,10 +366,7 @@ async def get_session(request, session_id: uuid.UUID):
     active = session.status == Session.Status.ACTIVE and not superseded and focus is not None
     used = _used_chat_activity_ids(history)
     activities = topics.get_chat_activities(focus.id) if active else []
-    # Give the student a chance to answer the opening question on each goal before showing a shortcut.
-    activity = None
-    if activities and _has_assessed_reply(assessments, focus.id):
-        activity = _next_chat_activity(activities, used)
+    activity = _activity_for_reply(activities, history)
     # The in-chat activity replaces the Quick Check for its goal, so it isn't offered twice.
     quick_check = topics.get_quick_check(focus.id) if active and not activities else None
     suggested = bool(quick_check) and needs_bigger_hint(assessments, focus.id)
@@ -441,8 +442,8 @@ async def send_message(request, session_id: uuid.UUID, payload: StudentMessageIn
         activity, feature = None, None
         if payload.observation is not None and not existing:
             focus = topics.target_outcome(subtopic, secure_ids(outcome_statuses(subtopic, assessments)))
-            activities = topics.get_chat_activities(focus.id) if focus and _has_assessed_reply(assessments, focus.id) else []
-            activity = _next_chat_activity(activities, _used_chat_activity_ids(history))
+            activities = topics.get_chat_activities(focus.id) if focus else []
+            activity = _activity_for_reply(activities, history)
             feature = activity.feature(payload.observation) if activity else None
             if feature is None:
                 raise HttpError(422, "That observation doesn't match the current activity")
@@ -584,8 +585,7 @@ async def _assess_then_reply(session, subtopic: Subtopic, history, assessments, 
                     and needs_bigger_hint(assessments, focus.id)
                 ),
                 recommend_activity=_activity_to_recommend(
-                    focus, next_focus, result.misconceptions_shown, history, assessments, student_message,
-                    wants_visual=result.wants_visual,
+                    focus, next_focus, result, history, assessments, student_message,
                 ),
             )
             yield format_event("assessment", {
@@ -608,12 +608,10 @@ async def _assess_then_reply(session, subtopic: Subtopic, history, assessments, 
 MISSES_BEFORE_ACTIVITY = 2  # one turn before the 3-miss Quick Check / bigger-hint rule
 
 
-def _activity_to_recommend(
-    focus, next_focus, misconceptions_shown, history, assessments, student_message, wants_visual=False
-):
+def _activity_to_recommend(focus, next_focus, result: Assessment, history, assessments, student_message):
     """
-    Offer each activity once, when a student on the same goal shows the misconception,
-    misses twice, asks to see something, or has just used the preceding activity.
+    Offer each activity once to follow up on a correct step, a related misconception,
+    two misses, a request for a visual, or the preceding activity.
     """
     if next_focus is None or next_focus.id != focus.id:
         return None
@@ -622,11 +620,14 @@ def _activity_to_recommend(
         return None
     if any(m.role == Message.Role.TUTOR and m.status == Message.Status.COMPLETE and m.activity == activity.id for m in history):
         return None  # already recommended
-    if student_message.observation:
-        return activity
-    shown = activity.recommend_when_misconception in misconceptions_shown
+    shown = activity.recommend_when_misconception in result.misconceptions_shown
     stuck = misses_in_a_row(assessments, focus.id) >= MISSES_BEFORE_ACTIVITY
-    return activity if shown or stuck or wants_visual else None
+    making_progress = (
+        result.level == OutcomeAssessment.Level.PARTLY
+        and result.attempt == OutcomeAssessment.Attempt.CORRECT
+        and not student_message.pasted
+    )
+    return activity if student_message.observation or shown or stuck or result.wants_visual or making_progress else None
 
 
 async def _reply_events(session, subtopic: Subtopic, history, assessments, guidance: TurnGuidance | None = None):

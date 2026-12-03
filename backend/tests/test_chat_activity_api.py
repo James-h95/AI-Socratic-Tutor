@@ -23,17 +23,17 @@ def send(session_id, text, observation=None):
     return response, (parse_sse(body) if response.status_code == 200 else body)
 
 
-def turn(monkeypatch, session_id, text, assessed, observation=None):
+def turn(monkeypatch, session_id, text, assessed, observation=None, *, tutor_text="Hmm, what do you think?"):
     """One student turn with a faked assessor verdict; returns the tutor's system prompt."""
     monkeypatch.setattr(llm, "assess", FakeAssessor(assessed))
-    tutor = reply("Hmm, what do you think?")
+    tutor = reply(tutor_text)
     monkeypatch.setattr(llm, "stream_reply", tutor)
     response, _ = send(session_id, text, observation)
     assert response.status_code == 200
     return tutor.calls[0][0]
 
 
-def test_lo1_shortcut_waits_for_a_reply_without_needing_a_recommendation(monkeypatch):
+def test_lo1_activity_can_be_offered_to_build_on_a_correct_reply(monkeypatch):
     session_id = started_session(monkeypatch)  # basic-unit: LO1 first
     session_path = f"/api/sessions/{session_id}"
 
@@ -44,7 +44,7 @@ def test_lo1_shortcut_waits_for_a_reply_without_needing_a_recommendation(monkeyp
 
     system = turn(monkeypatch, session_id, "I think plants are made of tiny things", verdict(attempt="correct"))
     state = get(session_path)[0].json()
-    assert INVITE not in system and state["messages"][-1]["activity"] == ""
+    assert INVITE in system and state["messages"][-1]["activity"] == "onion-slice"
     assert state["activity"]["label"] == "Look at the onion"
     assert [f["id"] for f in state["activity"]["features"]] == ["box", "lines", "dot"]
     assert "description" not in state["activity"] and "recommend_when_misconception" not in state["activity"]
@@ -71,14 +71,16 @@ def test_tutor_recommends_it_once_when_the_misconception_shows(monkeypatch):
     assert "the student can answer in chat even if they leave the activity closed" in first
     tutor_messages = Message.objects.filter(session_id=session_id, role="tutor").order_by("id")
     assert [m.activity for m in tutor_messages] == ["", "onion-slice", ""]
-    shown = get(f"/api/sessions/{session_id}")[0].json()["messages"]
-    assert shown[2]["activity"] == "onion-slice"  # the button can be restored under that message after a reload
+    state = get(f"/api/sessions/{session_id}")[0].json()
+    assert state["messages"][2]["activity"] == "onion-slice"  # the transcript still records the invitation
+    assert state["activity"] is None  # the student answered in chat, so the invitation is over
 
 
 def test_tutor_recommends_it_after_two_misses_in_a_row(monkeypatch):
     session_id = started_session(monkeypatch)
 
     first = turn(monkeypatch, session_id, "idk", verdict(attempt="none"))
+    assert get(f"/api/sessions/{session_id}")[0].json()["activity"] is None
     second = turn(monkeypatch, session_id, "rocks?", verdict(attempt="incorrect"))
 
     assert INVITE not in first and INVITE in second
@@ -272,4 +274,27 @@ def test_lo5_is_offered_on_its_misconception_and_follows_up_on_the_shape(monkeyp
     assert "invite them to compare two possible shapes for a nerve cell" in offer
     assert "Ask one open-ended question" in offer
     assert "Avoid yes/no questions and wording that suggests an answer" in offer
+    assert "A signal has to travel from your toe to your spine" in offer
     assert 'tapped: "B: the long one"' in follow and "red blood cell" in follow
+
+
+def test_nerve_diagram_stays_with_its_invitation_when_chat_moves_to_red_blood_cells(monkeypatch):
+    session_id = started_session(monkeypatch, subtopic="specialised")
+    session_path = f"/api/sessions/{session_id}"
+    turn(
+        monkeypatch, session_id, "Different shapes for different jobs", verdict(attempt="correct"),
+        tutor_text="Let's compare nerve cell shapes. What shape might help carry a signal from your toe to your spine?",
+    )
+    state = get(session_path)[0].json()
+    assert state["messages"][-1]["activity"] == state["activity"]["id"] == "nerve-shapes"
+
+    next_question = "What might a red blood cell's flat, dipped shape help it do?"
+    turn(
+        monkeypatch, session_id, "Something long so it can carry the signal further", verdict(attempt="correct"),
+        tutor_text=next_question,
+    )
+    state = get(session_path)[0].json()
+    assert state["focus_outcome_id"] == "LO5"
+    assert state["messages"][-1]["content"] == next_question
+    assert state["activity"] is None and state["quick_check"] is None
+    assert send(session_id, "the long one", observation="long")[0].status_code == 422
